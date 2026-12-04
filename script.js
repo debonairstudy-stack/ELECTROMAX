@@ -192,7 +192,10 @@ const defaultBranding={
   footerLine1:'PEI · Gestión 2027',
   footerLine2:'U.E. Max Fernández Rojas'
 };
-const defaultUsers={};
+const defaultUsers={
+  'cristian medina':{passHash:'sha256k:930f2fedd30ac34fd863cc1cf71c5978:10000:2a87bc981951415fdc448afa978a3b0f588e6197940485cb5179314f25e1c755',name:'CRISTIAN MEDINA',role:'teacher',course:'6to',parallel:'A',profileId:'teacher',active:true},
+  'estudiante':{passHash:'sha256k:7ee9635d430408ea3a00d78e95f624ac:10000:e90ecb2716a54e34d8fee893fcfcb855499e07d31430901a6e2701b240e4fd69',name:'ESTUDIANTE',role:'student',course:'6to',parallel:'A',profileId:'demo',active:true}
+};
 const cloneDefaultActivities=()=>{
   const out={};
   ['4to','5to','6to'].forEach(c=>{
@@ -236,9 +239,10 @@ const fresh=()=>{
     messages:[],
     attendance:{},
     branding:{...defaultBranding},
-    users:{},
+    users:{...defaultUsers},
     profiles:[
-      {id:'teacher',name:'Docente Administrador',explored:{},reflections:{},xp:0,badges:[],favCalcs:[],favLibrary:[],seenNotifs:[],clockFormat:'24h',projects:[],rewardedClaims:{},personalRecords:{}}
+      {id:'demo',name:'ESTUDIANTE',explored:{},reflections:{},xp:0,badges:[],favCalcs:[],favLibrary:[],seenNotifs:[],clockFormat:'24h',projects:[],rewardedClaims:{},personalRecords:{}},
+      {id:'teacher',name:'CRISTIAN MEDINA',explored:{},reflections:{},xp:0,badges:[],favCalcs:[],favLibrary:[],seenNotifs:[],clockFormat:'24h',projects:[],rewardedClaims:{},personalRecords:{}}
     ]
   };
 };
@@ -307,7 +311,11 @@ function migrateDB(raw){
   if(!out.submissionsByCourse||typeof out.submissionsByCourse!=='object')out.submissionsByCourse={};
   if(!Array.isArray(out.messages))out.messages=[];
 
-  if(!out.users||typeof out.users!=='object')out.users={...defaultUsers};
+  if(!out.users||typeof out.users!=='object'||!Object.keys(out.users).length){
+    out.users={...defaultUsers};
+  }else if(!out.users['cristian medina']&&out.users.docente&&!out.users.docente.passHash){
+    out.users={...defaultUsers};
+  }
   Object.values(out.users).forEach(u=>{
     if(!u.course||!COURSES[u.course])u.course='6to';
     if(!u.parallel||!PARALLELS.includes(u.parallel))u.parallel='A';
@@ -513,14 +521,9 @@ function syncCourse(){
   if(moduleId>=A.length)moduleId=0;
 }
 
-let neonStatus={checked:false,configured:false,initialized:false};
+let neonStatus={checked:false,configured:false,initialized:true};
 window.setNeonStatus=(st)=>{
   neonStatus={checked:true,configured:Boolean(st?.configured),initialized:Boolean(st?.initialized)};
-  if(neonStatus.configured&&!neonStatus.initialized&&currentSession){
-    currentSession=null;
-    try{localStorage.removeItem(SESSION_KEY);}catch{}
-  }
-  updateAuthScreenMode();
   if(typeof render==='function')render();
 };
 window.clearLocalSessionOnly=()=>{
@@ -529,24 +532,11 @@ window.clearLocalSessionOnly=()=>{
   if(typeof render==='function')render();
 };
 
-function hasLocalConfiguredUsers(){
-  return Boolean(db?.users&&Object.values(db.users).some(u=>u&&u.active!==false&&(u.passHash||u.pass)));
-}
-
 function needsInitialSetup(){
-  if(neonStatus.configured)return !neonStatus.initialized;
-  return !hasLocalConfiguredUsers();
+  return false;
 }
 
-function updateAuthScreenMode(){
-  const lf=$('loginForm'),sf=$('initialSetupForm'),ht=$('loginHeaderTitle'),hs=$('loginHeaderSub');
-  if(!lf||!sf)return;
-  const setup=needsInitialSetup();
-  lf.classList.toggle('hidden',setup);
-  sf.classList.toggle('hidden',!setup);
-  if(ht)ht.textContent=setup?'Configuración inicial':'Bienvenido';
-  if(hs)hs.textContent=setup?'Crea la cuenta del Docente Administrador para iniciar':'Ingresa tus credenciales para acceder al sistema';
-}
+function updateAuthScreenMode(){}
 
 function checkAuth(){
   applyBranding();
@@ -565,7 +555,6 @@ function checkAuth(){
     studentPreview=false;
     s.classList.add('hidden');
     l.classList.remove('hidden');
-    updateAuthScreenMode();
     return false;
   }
 }
@@ -766,7 +755,7 @@ async function login(username,password){
     }
   }
 
-  if(!db.users)db.users={};
+  if(!db.users||!Object.keys(db.users).length)db.users={...defaultUsers};
   let userRec=db.users[u];
   let matchedKey=u;
   if(!userRec){

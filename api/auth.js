@@ -48,6 +48,27 @@ function clearAttempts(key) {
   loginAttempts.delete(key);
 }
 
+const DEFAULT_USERS = {
+  'cristian medina': {
+    passHash: 'sha256k:930f2fedd30ac34fd863cc1cf71c5978:10000:2a87bc981951415fdc448afa978a3b0f588e6197940485cb5179314f25e1c755',
+    name: 'CRISTIAN MEDINA',
+    role: 'teacher',
+    course: '6to',
+    parallel: 'A',
+    profileId: 'teacher',
+    active: true
+  },
+  'estudiante': {
+    passHash: 'sha256k:7ee9635d430408ea3a00d78e95f624ac:10000:e90ecb2716a54e34d8fee893fcfcb855499e07d31430901a6e2701b240e4fd69',
+    name: 'ESTUDIANTE',
+    role: 'student',
+    course: '6to',
+    parallel: 'A',
+    profileId: 'demo',
+    active: true
+  }
+};
+
 function composeName(u) {
   if (!u) return 'Usuario';
   const parts = [u.firstName, u.paternalSurname, u.maternalSurname]
@@ -214,12 +235,18 @@ module.exports = async function handler(req, res) {
       }
 
       const rows = await sql`SELECT data FROM electromax_state WHERE id = 'main' LIMIT 1`;
-      const state = rows[0]?.data || null;
-      if (!state || !state.users || typeof state.users !== 'object') {
-        recordFailedAttempt(rlKey);
-        res.statusCode = 401;
-        res.end(JSON.stringify({ ok: false, error: 'Sistema sin cuentas configuradas.' }));
-        return;
+      let state = rows[0]?.data || null;
+      let seededNow = false;
+      if (!state || !state.users || typeof state.users !== 'object' || !Object.keys(state.users).length) {
+        state = {
+          schemaVersion: 4,
+          users: JSON.parse(JSON.stringify(DEFAULT_USERS)),
+          profiles: [
+            { id: 'demo', name: 'ESTUDIANTE', explored: {}, reflections: {}, xp: 0, badges: [], favCalcs: [], favLibrary: [], seenNotifs: [], clockFormat: '24h', projects: [], rewardedClaims: {}, personalRecords: {} },
+            { id: 'teacher', name: 'CRISTIAN MEDINA', explored: {}, reflections: {}, xp: 0, badges: [], favCalcs: [], favLibrary: [], seenNotifs: [], clockFormat: '24h', projects: [], rewardedClaims: {}, personalRecords: {} }
+          ]
+        };
+        seededNow = true;
       }
 
       let matchedKey = rawUser;
@@ -257,7 +284,14 @@ module.exports = async function handler(req, res) {
 
       clearAttempts(rlKey);
 
-      if (hadLegacyPlain) {
+      if (seededNow) {
+        const payloadJson = JSON.stringify(state);
+        await sql`
+          INSERT INTO electromax_state (id, data, schema_version, updated_at)
+          VALUES ('main', ${payloadJson}::jsonb, 4, NOW())
+          ON CONFLICT (id) DO NOTHING
+        `;
+      } else if (hadLegacyPlain) {
         const payloadJson = JSON.stringify(state);
         await sql`
           UPDATE electromax_state

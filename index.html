@@ -78,32 +78,6 @@
             Iniciar Sesión
           </button>
         </form>
-
-        <form id="initialSetupForm" class="stack hidden">
-          <div class="feedback" style="font-size:.86rem;">
-            No hay cuentas registradas todavía. Crea la cuenta principal del <strong>Docente Administrador</strong> con una contraseña segura.
-          </div>
-          <div class="field">
-            <label for="setupUser">Usuario administrador</label>
-            <input type="text" id="setupUser" value="docente" placeholder="Ej. docente" required minlength="3" pattern="[a-zA-Z0-9._-]+" autocomplete="username">
-          </div>
-          <div class="field">
-            <label for="setupName">Nombre completo</label>
-            <input type="text" id="setupName" placeholder="Nombre del docente administrador" required autocomplete="name">
-          </div>
-          <div class="field">
-            <label for="setupPass">Contraseña segura (mín. 8 caracteres)</label>
-            <input type="password" id="setupPass" placeholder="Crea una contraseña segura" required minlength="8" autocomplete="new-password">
-          </div>
-          <div class="field">
-            <label for="setupPassConfirm">Confirmar contraseña</label>
-            <input type="password" id="setupPassConfirm" placeholder="Repite la contraseña" required minlength="8" autocomplete="new-password">
-          </div>
-          <div id="setupError" class="feedback bad hidden"></div>
-          <button type="submit" class="btn primary" id="setupSubmitBtn">
-            Crear administrador y entrar
-          </button>
-        </form>
       </div>
     </div>
   </div>
