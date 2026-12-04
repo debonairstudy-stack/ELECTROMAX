@@ -7,6 +7,7 @@
   if (!btn) return;
 
   let deferredPrompt = null;
+  let pendingClickInstall = false;
 
   function isStandalone() {
     return (
@@ -27,6 +28,22 @@
     }
   }
 
+  async function triggerNativeInstall() {
+    if (!deferredPrompt) return false;
+    try {
+      deferredPrompt.prompt();
+      const choice = await deferredPrompt.userChoice;
+      deferredPrompt = null;
+      if (choice && choice.outcome === 'accepted') {
+        hideBtn();
+        showMsg('Instalando ELECTROMAX...');
+      }
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
   if (isStandalone()) {
     hideBtn();
     return;
@@ -41,28 +58,27 @@
     e.preventDefault();
     deferredPrompt = e;
     btn.classList.remove('hidden');
+    if (pendingClickInstall) {
+      pendingClickInstall = false;
+      triggerNativeInstall();
+    }
   });
 
   window.addEventListener('appinstalled', () => {
     deferredPrompt = null;
+    pendingClickInstall = false;
     hideBtn();
     showMsg('¡ELECTROMAX se instaló como aplicación!');
   });
 
   btn.addEventListener('click', async () => {
-    if (deferredPrompt) {
-      try {
-        deferredPrompt.prompt();
-        const choice = await deferredPrompt.userChoice;
-        deferredPrompt = null;
-        if (choice && choice.outcome === 'accepted') {
-          hideBtn();
-          showMsg('Instalando ELECTROMAX...');
-        }
-      } catch {
-        showMsg('No se pudo abrir el instalador automático. Usa el menú del navegador → Instalar ELECTROMAX.');
-      }
-      return;
+    if (await triggerNativeInstall()) return;
+
+    if (isHttp && 'serviceWorker' in navigator) {
+      pendingClickInstall = true;
+      await new Promise((r) => setTimeout(r, 1200));
+      pendingClickInstall = false;
+      if (await triggerNativeInstall()) return;
     }
 
     const ua = navigator.userAgent || '';
@@ -70,7 +86,7 @@
     if (isIos) {
       showMsg('En iPhone/iPad: toca Compartir y luego "Agregar a pantalla de inicio" para instalar ELECTROMAX.');
     } else if (!isHttp) {
-      showMsg('Para instalar ELECTROMAX como app, abre la página desde el servidor web (http://localhost:3000 o HTTPS).');
+      showMsg('Para instalar ELECTROMAX como app, abre la página desde HTTPS o http://localhost:3000.');
     } else {
       showMsg('En tu navegador, abre el menú (⋮) o el ícono de instalar en la barra de direcciones y elige "Instalar ELECTROMAX".');
     }
