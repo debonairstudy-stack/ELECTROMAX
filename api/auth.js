@@ -251,6 +251,10 @@ module.exports = async function handler(req, res) {
 
       let matchedKey = rawUser;
       let userRec = state.users[rawUser];
+      if (!userRec && !rawUser.includes('@') && state.users[`${rawUser}@electromax.com`]) {
+        matchedKey = `${rawUser}@electromax.com`;
+        userRec = state.users[matchedKey];
+      }
       if (!userRec) {
         const found = Object.entries(state.users).find(
           ([_, rec]) => composeName(rec).toLowerCase() === rawUser || String(rec?.name || '').trim().toLowerCase() === rawUser

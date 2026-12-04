@@ -669,6 +669,35 @@ function verifyUserPassword(plain,uRec){
   return false;
 }
 
+function normalizeUsernameLocalPart(raw){
+  let base=String(raw||'').trim().toLowerCase();
+  const atIdx=base.indexOf('@');
+  if(atIdx>=0)base=base.slice(0,atIdx);
+  base=base
+    .normalize('NFD').replace(/[\u0300-\u036f]/g,'')
+    .replace(/\s+/g,'.')
+    .replace(/[^a-z0-9._-]/g,'')
+    .replace(/\.{2,}/g,'.')
+    .replace(/^[._-]+|[._-]+$/g,'');
+  return base||'usuario';
+}
+
+function generateUniqueElectromaxUsername(raw,excludeKey=''){
+  const local=normalizeUsernameLocalPart(raw);
+  const existingKeys=new Set(
+    Object.keys(db?.users||{})
+      .map(k=>k.toLowerCase())
+      .filter(k=>k!==String(excludeKey||'').toLowerCase())
+  );
+  let candidate=`${local}@electromax.com`;
+  let counter=2;
+  while(existingKeys.has(candidate)){
+    candidate=`${local}${counter}@electromax.com`;
+    counter++;
+  }
+  return candidate;
+}
+
 function composeUserFullName(firstName,paternalSurname,maternalSurname,fallback=''){
   const parts=[firstName,paternalSurname,maternalSurname].map(s=>String(s||'').trim()).filter(Boolean);
   return parts.length?parts.join(' '):String(fallback||'').trim();
@@ -758,6 +787,10 @@ async function login(username,password){
   if(!db.users||!Object.keys(db.users).length)db.users={...defaultUsers};
   let userRec=db.users[u];
   let matchedKey=u;
+  if(!userRec&&!u.includes('@')&&db.users[`${u}@electromax.com`]){
+    matchedKey=`${u}@electromax.com`;
+    userRec=db.users[matchedKey];
+  }
   if(!userRec){
     const found=Object.entries(db.users).find(([_,rec])=>getUserFullName(rec).trim().toLowerCase()===u||(rec.name||'').trim().toLowerCase()===u);
     if(found){matchedKey=found[0];userRec=found[1];}
@@ -2346,7 +2379,7 @@ function teacherStudents(){
         <div class="field"><label for="newMatSurname">Apellido materno (opcional)</label><input id="newMatSurname" placeholder="Ej. Mamani" autocomplete="off"></div>
       </div>
       <div class="grid g3">
-        <div class="field"><label for="newUsername">Nombre de usuario *</label><input id="newUsername" placeholder="Ej. cramos" autocomplete="off"></div>
+        <div class="field"><label for="newUsername">Usuario (@electromax.com automático)</label><input id="newUsername" placeholder="Opcional · Ej. carlos.ramos@electromax.com" autocomplete="off"></div>
         <div class="field"><label for="newpass">Contraseña inicial *</label><input id="newpass" type="password" placeholder="Clave de acceso segura" autocomplete="new-password"></div>
         <div class="field"><label for="newrole">Rol</label><select id="newrole"><option value="student">Estudiante</option><option value="teacher">Docente (Administrador)</option></select></div>
       </div>
@@ -2779,7 +2812,7 @@ function teacherUsers(){
       <div class="field"><label for="newMatSurname">Apellido materno (opcional)</label><input id="newMatSurname" placeholder="Ej. Mamani" autocomplete="off"></div>
     </div>
     <div class="grid g3">
-      <div class="field"><label for="newUsername">Nombre de usuario *</label><input id="newUsername" placeholder="Ej. cramos" autocomplete="off"></div>
+      <div class="field"><label for="newUsername">Usuario (@electromax.com automático)</label><input id="newUsername" placeholder="Opcional · Ej. carlos.ramos@electromax.com" autocomplete="off"></div>
       <div class="field"><label for="newpass">Contraseña inicial *</label><input id="newpass" type="password" placeholder="Clave de acceso segura" autocomplete="new-password"></div>
       <div class="field"><label for="newrole">Rol</label><select id="newrole"><option value="student">Estudiante</option><option value="teacher">Docente (Administrador)</option></select></div>
     </div>
@@ -3997,9 +4030,8 @@ async function handle(act){
       const fullName=(fn||ps||ms)?composeUserFullName(fn,ps,ms,legacyNn):legacyNn;
       if(!fullName||!np){toast('Por favor ingresa nombres, apellido paterno y contraseña.');break;}
       if($('newFirstName')&&(!fn||!ps)){toast('Ingresa tanto los nombres como el apellido paterno.');break;}
-      const nu=(rawUser||fullName).toLowerCase().replace(/\s+/g,'.').replace(/[^a-z0-9._-]/g,'');
-      if(!nu){toast('Ingresa un nombre de usuario válido.');break;}
-      if(db.users&&db.users[nu]){toast('El usuario "@'+nu+'" ya existe.');break;}
+      const baseSeed=rawUser||(fn&&ps?`${fn}.${ps}`:fullName);
+      const nu=generateUniqueElectromaxUsername(baseSeed);
       const pid='p_'+Date.now()+'_'+Math.random().toString(36).slice(2,5);
       db.users[nu]={
         passHash:hashPassword(np),
@@ -4016,7 +4048,7 @@ async function handle(act){
       };
       db.profiles.push({id:pid,name:fullName,explored:{},reflections:{},xp:0,badges:[],favCalcs:[],projects:[],rewardedClaims:{},personalRecords:{}});
       save();
-      toast('Usuario "'+fullName+'" (@'+nu+') creado correctamente.');
+      toast('Usuario "'+fullName+'" ('+nu+') creado correctamente.');
       render();
       break;
     }
@@ -4059,18 +4091,18 @@ async function handle(act){
           paternalSurname=cols[1]||'';
           maternalSurname=cols[2]||'';
           fullName=composeUserFullName(firstName,paternalSurname,maternalSurname,cols[0]);
-          key=(cols[3]||fullName).toLowerCase().replace(/\s+/g,'.').replace(/[^a-z0-9._-]/g,'');
+          key=generateUniqueElectromaxUsername(cols[3]||(firstName&&paternalSurname?`${firstName}.${paternalSurname}`:fullName));
           c=COURSES[cols[4]]?cols[4]:getActiveCourse();
           pa=PARALLELS.includes((cols[5]||'').toUpperCase())?cols[5].toUpperCase():getActiveParallel();
           pass=cols[6]||'1234';
         }else{
           fullName=cols[0];
-          key=fullName.toLowerCase().replace(/\s+/g,'.').replace(/[^a-z0-9._-]/g,'');
+          key=generateUniqueElectromaxUsername(fullName);
           c=COURSES[cols[1]]?cols[1]:getActiveCourse();
           pa=PARALLELS.includes((cols[2]||'').toUpperCase())?cols[2].toUpperCase():getActiveParallel();
           pass=cols[3]||'1234';
         }
-        if(!key||db.users[key])return;
+        if(!key)return;
         const pid='p_'+Date.now()+'_'+idx+'_'+Math.random().toString(36).slice(2,4);
         db.users[key]={
           passHash:hashPassword(pass),
@@ -6517,9 +6549,8 @@ document.addEventListener('submit',async e=>{
     const newParallel=$('muParallel')?.value||'A';
     const newActive=$('muActive')?($('muActive').value!=='false'):(uRec.active!==false);
     const rawUser=($('muUsername')?.value||targetU).trim();
-    const newKey=rawUser.toLowerCase().replace(/\s+/g,'.').replace(/[^a-z0-9._-]/g,'');
-    if(!newKey){toast('Ingresa un nombre de usuario válido.');return;}
-    if(newKey!==targetU&&db.users[newKey]){toast('Ya existe otro usuario con "@'+newKey+'".');return;}
+    const isCoreAccount=(rawUser.toLowerCase()===targetU.toLowerCase()&&(targetU==='cristian medina'||targetU==='estudiante'));
+    const newKey=isCoreAccount?targetU:generateUniqueElectromaxUsername(rawUser,targetU);
     const fullName=(fn||ps||ms)?composeUserFullName(fn,ps,ms,uRec.name):(legacyClean||uRec.name);
     if(ps||ms||uRec.firstName||uRec.paternalSurname){
       uRec.firstName=fn;
