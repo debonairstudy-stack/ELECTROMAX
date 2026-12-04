@@ -1,0 +1,16 @@
+{
+  "name": "electromax",
+  "version": "2.1.0",
+  "description": "ElectroMax · Plataforma educativa de Electricidad Industrial con soporte para Neon PostgreSQL",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node server.js"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "dependencies": {
+    "@neondatabase/serverless": "^0.10.4"
+  }
+}

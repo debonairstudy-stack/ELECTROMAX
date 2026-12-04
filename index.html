@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark light">
+  <meta name="theme-color" content="#0b1924">
+  <title>ElectroMax · Electricidad Industrial</title>
+  <link rel="manifest" href="manifest.json">
+  <link id="appFavicon" rel="icon" type="image/jpeg" href="img/logo.jpeg">
+  <link rel="apple-touch-icon" href="img/logo.jpeg">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@700&family=Great+Vibes&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <!-- Pantalla de Inicio de Sesión -->
+  <div id="loginScreen" class="loginWrapper">
+    <div class="loginCard loginSplitCard">
+      <!-- Panel Izquierdo: ESFM Mariscal Sucre -->
+      <div class="loginLeftPanel">
+        <div class="loginTopBanner">
+          <div class="escuelaFrame">
+            <img id="escuelaLogoImg" src="img/escuela.jpeg" alt="ESFM Mariscal Sucre">
+          </div>
+          <div class="loginBannerText">
+            <span class="bannerTitle" id="bannerTitle">ESFM</span>
+            <span class="bannerScript" id="bannerScript">“Mariscal Sucre”</span>
+          </div>
+        </div>
+
+        <div class="loginDivider" aria-hidden="true"></div>
+
+        <ul class="loginFeatures">
+          <li><i></i> Actividades por curso y paralelo</li>
+          <li><i></i> Aprende · Experimenta · Desafíate</li>
+          <li><i></i> Simuladores y laboratorio interactivo</li>
+          <li><i></i> Portafolio digital de proyectos</li>
+        </ul>
+
+        <div class="loginLeftFoot">ElectroMax · Gestión 2027</div>
+      </div>
+
+      <!-- Panel Derecho: Logo ElectroMax + Formulario Blanco -->
+      <div class="loginRightPanel">
+        <div class="brand loginBrand loginRightBrand">
+          <div class="loginLogoFrame" id="loginLogo">
+            <img id="loginLogoImg" src="img/logo.jpeg" alt="Logo U.E. Max Fernández Rojas">
+          </div>
+          <div>
+            <strong id="loginBrandTitle">Electro<span>Max</span></strong>
+            <small id="loginBrandSub">Electricidad industrial</small>
+          </div>
+        </div>
+
+        <div class="loginHeader" id="loginHeader">
+          <h2 id="loginHeaderTitle">Bienvenido</h2>
+          <p id="loginHeaderSub">Ingresa tus credenciales para acceder al sistema</p>
+        </div>
+
+        <form id="loginForm" class="stack">
+          <div class="field">
+            <label for="loginUser">Usuario</label>
+            <input type="text" id="loginUser" placeholder="Nombre de usuario" required autocomplete="username">
+          </div>
+          <div class="field">
+            <label for="loginPass">Contraseña</label>
+            <div class="passWrap">
+              <input type="password" id="loginPass" placeholder="Tu contraseña" required autocomplete="current-password">
+              <button type="button" class="passToggle" id="toggleLoginPass" aria-label="Mostrar contraseña" title="Mostrar u ocultar contraseña">
+                <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+              </button>
+            </div>
+          </div>
+          <div id="loginError" class="feedback bad hidden"></div>
+          <button type="submit" class="btn primary" id="loginSubmitBtn">
+            Iniciar Sesión
+          </button>
+        </form>
+
+        <form id="initialSetupForm" class="stack hidden">
+          <div class="feedback" style="font-size:.86rem;">
+            No hay cuentas registradas todavía. Crea la cuenta principal del <strong>Docente Administrador</strong> con una contraseña segura.
+          </div>
+          <div class="field">
+            <label for="setupUser">Usuario administrador</label>
+            <input type="text" id="setupUser" value="docente" placeholder="Ej. docente" required minlength="3" pattern="[a-zA-Z0-9._-]+" autocomplete="username">
+          </div>
+          <div class="field">
+            <label for="setupName">Nombre completo</label>
+            <input type="text" id="setupName" placeholder="Nombre del docente administrador" required autocomplete="name">
+          </div>
+          <div class="field">
+            <label for="setupPass">Contraseña segura (mín. 8 caracteres)</label>
+            <input type="password" id="setupPass" placeholder="Crea una contraseña segura" required minlength="8" autocomplete="new-password">
+          </div>
+          <div class="field">
+            <label for="setupPassConfirm">Confirmar contraseña</label>
+            <input type="password" id="setupPassConfirm" placeholder="Repite la contraseña" required minlength="8" autocomplete="new-password">
+          </div>
+          <div id="setupError" class="feedback bad hidden"></div>
+          <button type="submit" class="btn primary" id="setupSubmitBtn">
+            Crear administrador y entrar
+          </button>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- Aplicación Principal -->
+  <div class="shell hidden" id="shell">
+    <aside class="side" id="side">
+      <div class="brand">
+        <div class="brandMark" id="logo">
+          <img id="sideLogoImg" src="img/logo.jpeg" alt="Logo ElectroMax">
+        </div>
+        <div style="flex:1;min-width:0;">
+          <strong id="sideBrandTitle">Electro<span>Max</span></strong>
+          <small id="sideBrandSub">Electricidad industrial</small>
+        </div>
+        <button class="iconbtn mobileclose" id="closeMenu" aria-label="Cerrar menú">✕</button>
+      </div>
+      <div class="navtitle" id="navtitle">Aprendizaje</div>
+      <nav class="nav" id="nav" aria-label="Menú principal"></nav>
+      <div class="sidefoot">
+        <div class="status"><i class="dot"></i> Prototipo local · v2.1</div>
+        <small class="tiny" id="sideFooterInst">PEI · Gestión 2027<br>U.E. Max Fernández Rojas</small>
+      </div>
+    </aside>
+
+    <div class="main">
+      <header class="top">
+        <div style="display:flex;align-items:center;gap:10px;min-width:0;">
+          <button type="button" class="iconbtn mobileMenu" id="menu" aria-label="Abrir menú">☰</button>
+          <button type="button" class="iconbtn sideCollapseBtn hidden" id="collapseSideBtn" aria-label="Plegar o desplegar menú lateral" aria-expanded="true" title="Plegar menú">☰</button>
+          <span class="top-brand-mini" id="topBrandMini"><img id="topMiniLogo" src="img/logo.jpeg" alt="ElectroMax"></span>
+          <span class="crumb" id="crumb">Actividades educativas</span>
+          <span class="tag hidden" id="headerGroupBadge"></span>
+        </div>
+        <div class="topcontrols">
+          <div class="header-clock-box" id="headerClockBox" title="Fecha y hora actual">
+            <span id="headerDate" class="hdr-date"></span>
+            <strong id="headerClock" class="hdr-clock"></strong>
+          </div>
+          <button type="button" class="btn secondary hidden" id="projectorExitBtn" data-act="toggleprojector">Salir de Proyector</button>
+          <div class="notif-wrap" id="notifWrap">
+            <button type="button" class="iconbtn" id="notifBtn" data-act="togglenotif" aria-haspopup="true" aria-expanded="false" aria-label="Notificaciones" title="Notificaciones">
+              <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
+              <span class="notif-badge hidden" id="notifBadge">0</span>
+            </button>
+            <div class="notif-dropdown hidden" id="notifDropdown" role="region" aria-label="Notificaciones recientes"></div>
+          </div>
+          <button type="button" class="iconbtn" id="theme" aria-label="Cambiar tema"></button>
+          <button type="button" class="btn hidden" id="role">Vista previa estudiante</button>
+          <div class="user-menu-wrap" id="userMenuWrap">
+            <button type="button" class="iconbtn userpill" id="userMenuBtn" aria-haspopup="menu" aria-expanded="false" aria-label="Menú de cuenta personal">
+              <span class="avatar" id="avatar">E</span>
+              <small id="username">Estudiante</small>
+              <span class="user-caret" aria-hidden="true">▾</span>
+            </button>
+            <div class="user-dropdown hidden" id="userDropdown" role="menu" aria-labelledby="userMenuBtn"></div>
+          </div>
+        </div>
+      </header>
+      <main class="page" id="app"></main>
+    </div>
+  </div>
+
+  <dialog id="appModal" class="appModal" aria-labelledby="appModalTitle">
+    <div class="appModalHead">
+      <h1 id="appModalTitle">Gestión</h1>
+      <button type="button" class="iconbtn" id="appModalClose" aria-label="Cerrar ventana">✕</button>
+    </div>
+    <div id="appModalBody" class="appModalBody"></div>
+  </dialog>
+
+  <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+
+  <button type="button" id="pwaInstallBtn" class="pwa-install-fab" aria-label="Instalar ELECTROMAX como aplicación" title="Instalar ELECTROMAX como app">
+    <img src="img/logo.jpeg" alt="ELECTROMAX" class="pwa-install-logo">
+    <span class="pwa-install-text">
+      <strong>Instalar App</strong>
+      <small>ELECTROMAX</small>
+    </span>
+  </button>
+
+  <script src="js/media.js"></script>
+  <script src="js/calculators.js"></script>
+  <script src="js/simulators.js"></script>
+  <script src="js/games.js"></script>
+  <script src="js/inbox_library.js"></script>
+  <script src="js/productions.js"></script>
+  <script src="js/editor.js"></script>
+  <script src="script.js"></script>
+  <script src="js/neon_sync.js"></script>
+  <script src="js/pwa.js"></script>
+</body>
+</html>
