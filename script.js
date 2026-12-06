@@ -996,9 +996,12 @@ function getActivitySubmissions(actRef,c=getActiveCourse(),p=getActiveParallel()
   const actId=actObj?.id||String(actRef);
   db.submissionsByCourse=db.submissionsByCourse||{};
   db.submissionsByCourse[g]=db.submissionsByCourse[g]||{};
-  const existing=db.submissionsByCourse[g][actId];
-  if(Array.isArray(existing)&&existing.length)return existing;
   const sched=getActivitySchedule(actId,c,p);
+  const existing=db.submissionsByCourse[g][actId];
+  if(Array.isArray(existing)&&existing.length){
+    syncSubmissionRequestsWithSchedule(actId,c,p,sched);
+    return existing;
+  }
   const defaultReq={
     id:'sub_'+actId+'_1',
     title:'Mi producción · '+(actObj?.product||'Experiencia técnica'),
@@ -1778,7 +1781,7 @@ function renderMiProduccionBlock(a,i,p){
   return `<div class="subpanel" style="margin-top:16px;">
     <div class="spread" style="margin-bottom:8px;flex-wrap:wrap;gap:6px;">
       <div>
-        <div class="eyebrow">Documentación estudiantil · Sin calificación</div>
+        <div class="eyebrow">Documentación estudiantil · Evaluación docente</div>
         <h3 style="margin:0;">Mi producción</h3>
       </div>
       ${btn('Mis producciones y galería','nav:projects','secondary')}
