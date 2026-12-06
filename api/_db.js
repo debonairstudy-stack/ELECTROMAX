@@ -10,8 +10,15 @@ function getDatabaseUrl() {
     process.env.NEON_DATABASE_URL ||
     ''
   ).trim();
-  if (/^(DATABASE_URL|POSTGRES_URL|NEON_DATABASE_URL)\s*=/i.test(raw)) {
-    raw = raw.replace(/^(DATABASE_URL|POSTGRES_URL|NEON_DATABASE_URL)\s*=/i, '').trim();
+  if (!raw) return '';
+
+  // Si se pegó un bloque multilínea de Neon (.env), extraer la primera línea con postgresql:// o postgres://
+  const lines = raw.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+  const urlLine = lines.find((l) => /postgres(ql)?:\/\//i.test(l)) || lines[0] || '';
+  raw = urlLine;
+
+  if (/^(DATABASE_URL|DATABASE_URL_POOLED|POSTGRES_URL|NEON_DATABASE_URL)\s*=/i.test(raw)) {
+    raw = raw.replace(/^(DATABASE_URL|DATABASE_URL_POOLED|POSTGRES_URL|NEON_DATABASE_URL)\s*=/i, '').trim();
   }
   if ((raw.startsWith('"') && raw.endsWith('"')) || (raw.startsWith("'") && raw.endsWith("'"))) {
     raw = raw.slice(1, -1).trim();
