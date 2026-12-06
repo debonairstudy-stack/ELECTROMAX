@@ -82,6 +82,7 @@ module.exports = async function handler(req, res) {
             'branding',
             'activitiesByCourse',
             'schedulesByCourse',
+            'submissionsByCourse',
             'libraryItems',
             'externalLabs',
             'customModules',
@@ -112,23 +113,24 @@ module.exports = async function handler(req, res) {
             state.profiles = mergedProfiles;
           }
 
-          // Combinar entregas (submissionsByCourse) sin borrar las de otros estudiantes
-          if (current.submissionsByCourse && typeof current.submissionsByCourse === 'object') {
-            const mergedSubs = JSON.parse(JSON.stringify(current.submissionsByCourse));
-            const incSubs = state.submissionsByCourse && typeof state.submissionsByCourse === 'object' ? state.submissionsByCourse : {};
-            for (const [grp, actMap] of Object.entries(incSubs)) {
-              if (!actMap || typeof actMap !== 'object') continue;
-              mergedSubs[grp] = mergedSubs[grp] || {};
-              for (const [actId, list] of Object.entries(actMap)) {
-                if (!Array.isArray(list)) continue;
-                const existingList = Array.isArray(mergedSubs[grp][actId]) ? mergedSubs[grp][actId] : [];
-                const others = existingList.filter((s) => s && s.studentProfileId !== myProfileId);
-                const mine = list.filter((s) => s && s.studentProfileId === myProfileId);
-                mergedSubs[grp][actId] = [...others, ...mine];
-              }
-            }
-            state.submissionsByCourse = mergedSubs;
-          }
+          // Combinar producciones, integrantes, archivos, reportes y mensajes por ID sin borrar los de otros estudiantes
+          const mergeById = (curArr, incArr) => {
+            const map = new Map();
+            (Array.isArray(curArr) ? curArr : []).forEach((item) => {
+              if (item && item.id) map.set(item.id, item);
+            });
+            (Array.isArray(incArr) ? incArr : []).forEach((item) => {
+              if (item && item.id) map.set(item.id, item);
+            });
+            return Array.from(map.values());
+          };
+
+          state.productions = mergeById(current.productions, state.productions);
+          state.productionMembers = mergeById(current.productionMembers, state.productionMembers);
+          state.productionFiles = mergeById(current.productionFiles, state.productionFiles);
+          state.productionAudit = mergeById(current.productionAudit, state.productionAudit);
+          state.wrongTagReports = mergeById(current.wrongTagReports, state.wrongTagReports);
+          state.messages = mergeById(current.messages, state.messages);
         }
       }
 

@@ -1055,7 +1055,7 @@ function markExplored(section,actRef=moduleId,c=getActiveCourse()){
 
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(db));if(typeof window.syncStateToNeon==='function')window.syncStateToNeon(db);return true}catch{toast('No se pudo guardar: almacenamiento local no disponible o lleno. Exporta tus datos.');return false}};
 window.getLocalStateSnapshot=()=>{try{return JSON.stringify(db)}catch{return ''}};
-window.applyRemoteState=(remoteDb)=>{try{if(!remoteDb||!Array.isArray(remoteDb.profiles)||!remoteDb.profiles.length)return;db=migrateDB(remoteDb);const sessU=getSessionUser();if(sessU&&sessU.profileId)db.active=sessU.profileId;try{localStorage.setItem(KEY,JSON.stringify(db))}catch{}if(typeof applyBranding==='function')applyBranding();if(typeof updateLoginBranding==='function')updateLoginBranding();if(currentSession&&typeof render==='function')render();}catch{}};
+window.applyRemoteState=(remoteDb)=>{try{if(!remoteDb||!Array.isArray(remoteDb.profiles)||!remoteDb.profiles.length)return;db=migrateDB(remoteDb);const sessU=getSessionUser();if(sessU&&sessU.profileId)db.active=sessU.profileId;try{localStorage.setItem(KEY,JSON.stringify(db))}catch{}if(typeof mediaUiState!=='undefined')mediaUiState.loaded=false;if(typeof applyBranding==='function')applyBranding();if(typeof updateLoginBranding==='function')updateLoginBranding();if(currentSession&&typeof render==='function')render();}catch{}};
 let timer;
 function toast(t){$('toast').textContent=t;$('toast').classList.remove('hidden');clearTimeout(timer);timer=setTimeout(()=>$('toast').classList.add('hidden'),3500)}
 

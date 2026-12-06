@@ -13,6 +13,7 @@
   let remoteEnabled = isHttp && typeof window.fetch === 'function';
   let neonConfigured = false;
   let isPulling = false;
+  let hasUnsavedChanges = false;
 
   function setStatusBadge(isOnline, label, detail = '') {
     const el = document.getElementById('connectionStatus');
@@ -80,6 +81,7 @@
       }
       if (res.ok) {
         lastPayload = snapshotJson;
+        hasUnsavedChanges = false;
         const data = await res.json().catch(() => null);
         if (data && data.updatedAt) lastUpdatedAt = data.updatedAt;
       }
@@ -97,10 +99,11 @@
       return;
     }
     if (json === lastPayload) return;
+    hasUnsavedChanges = true;
     clearTimeout(syncTimer);
     syncTimer = setTimeout(() => {
       pushState(json, false);
-    }, 250);
+    }, 200);
   };
 
   window.neonLogin = async function (username, password) {
@@ -183,7 +186,7 @@
   };
 
   async function pullLatestState(isInitial) {
-    if (!remoteEnabled || !neonConfigured || isPulling) return;
+    if (!remoteEnabled || !neonConfigured || isPulling || hasUnsavedChanges) return;
     if (!isInitial && document.visibilityState === 'hidden') return;
     if (pendingRemoteState && !isUserEditing()) {
       applyIfSafe(pendingRemoteState.state, pendingRemoteState.updatedAt);
@@ -205,6 +208,7 @@
       }
       if (!res.ok) return;
       const data = await res.json().catch(() => null);
+      if (hasUnsavedChanges) return;
       if (data && data.ok && data.state) {
         const snap = JSON.stringify(data.state);
         if (snap !== lastPayload || (data.updatedAt && data.updatedAt !== lastUpdatedAt)) {
