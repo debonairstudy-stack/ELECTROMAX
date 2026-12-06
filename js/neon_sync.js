@@ -1,15 +1,48 @@
 // ==============================================================================
-// ELECTROMAX - SINCRONIZACIÓN SEGURA Y TRANSPARENTE CON NEON POSTGRESQL
+// ELECTROMAX - SINCRONIZACIÓN EN TIEMPO REAL CON NEON POSTGRESQL
 // Mantiene el diseño intacto y conserva localStorage como respaldo instantáneo.
 // ==============================================================================
 (function () {
   const isHttp = typeof window !== 'undefined' && /^https?:$/i.test(window.location?.protocol || '');
-  if (!isHttp || typeof window.fetch !== 'function') return;
-
   let syncTimer = null;
+  let pollTimer = null;
   let lastPayload = '';
-  let remoteEnabled = true;
+  let lastUpdatedAt = '';
+  let pendingRemoteState = null;
+  let remoteEnabled = isHttp && typeof window.fetch === 'function';
   let neonConfigured = false;
+  let isPulling = false;
+
+  function setStatusBadge(isOnline, label) {
+    const el = document.getElementById('connectionStatus');
+    if (!el) return;
+    const dotColor = isOnline ? '#36d399' : '#f8c94c';
+    el.innerHTML = `<i class="dot" style="background:${dotColor};box-shadow:0 0 8px ${dotColor};"></i> ${label}`;
+  }
+
+  if (!isHttp || typeof window.fetch !== 'function') {
+    setStatusBadge(false, 'Modo local · v2.1');
+    return;
+  }
+
+  function isUserEditing() {
+    const active = document.activeElement;
+    if (active && ['INPUT', 'TEXTAREA', 'SELECT'].includes(active.tagName)) return true;
+    if (document.querySelector('dialog[open]')) return true;
+    return false;
+  }
+
+  function applyIfSafe(remoteState, updatedAt) {
+    if (!remoteState || typeof window.applyRemoteState !== 'function') return;
+    if (isUserEditing()) {
+      pendingRemoteState = { state: remoteState, updatedAt: updatedAt || '' };
+      return;
+    }
+    pendingRemoteState = null;
+    if (updatedAt) lastUpdatedAt = updatedAt;
+    lastPayload = JSON.stringify(remoteState);
+    window.applyRemoteState(remoteState);
+  }
 
   async function pushState(snapshotJson, useKeepalive) {
     if (!remoteEnabled || !snapshotJson || snapshotJson === lastPayload) return;
@@ -23,16 +56,17 @@
       });
       if (res.status === 503 || res.status === 404) {
         remoteEnabled = false;
+        setStatusBadge(false, 'Modo local · v2.1');
         return;
       }
-      if (res.status === 401) {
-        return;
-      }
+      if (res.status === 401) return;
       if (res.ok) {
         lastPayload = snapshotJson;
+        const data = await res.json().catch(() => null);
+        if (data && data.updatedAt) lastUpdatedAt = data.updatedAt;
       }
     } catch {
-      // Sin conexión o servidor local estático: localStorage sigue funcionando normalmente
+      // Sin conexión: localStorage sigue funcionando normalmente
     }
   }
 
@@ -48,7 +82,7 @@
     clearTimeout(syncTimer);
     syncTimer = setTimeout(() => {
       pushState(json, false);
-    }, 450);
+    }, 350);
   };
 
   window.neonLogin = async function (username, password) {
@@ -65,13 +99,16 @@
       if (res.status === 503 || res.status === 404) {
         remoteEnabled = false;
         neonConfigured = false;
+        setStatusBadge(false, 'Modo local · v2.1');
         return { localFallback: true };
       }
       const data = await res.json().catch(() => null);
       if (res.ok && data && data.ok) {
         remoteEnabled = true;
         neonConfigured = true;
+        setStatusBadge(true, 'En línea · Tiempo real');
         if (data.state) lastPayload = JSON.stringify(data.state);
+        startRealtimePolling();
         return { ok: true, user: data.user, state: data.state };
       }
       return { ok: false, error: data?.error || 'Credenciales incorrectas.' };
@@ -94,13 +131,16 @@
       if (res.status === 503 || res.status === 404) {
         remoteEnabled = false;
         neonConfigured = false;
+        setStatusBadge(false, 'Modo local · v2.1');
         return { localFallback: true };
       }
       const data = await res.json().catch(() => null);
       if (res.ok && data && data.ok) {
         remoteEnabled = true;
         neonConfigured = true;
+        setStatusBadge(true, 'En línea · Tiempo real');
         if (data.state) lastPayload = JSON.stringify(data.state);
+        startRealtimePolling();
         return { ok: true, user: data.user, state: data.state };
       }
       return { ok: false, error: data?.error || 'No se pudo completar la configuración inicial.' };
@@ -110,6 +150,7 @@
   };
 
   window.neonLogout = async function () {
+    stopRealtimePolling();
     if (!neonConfigured) return;
     try {
       await fetch('/api/auth', {
@@ -123,7 +164,57 @@
     }
   };
 
-  async function pullStateFromNeon() {
+  async function pullLatestState(isInitial) {
+    if (!remoteEnabled || !neonConfigured || isPulling) return;
+    if (!isInitial && document.visibilityState === 'hidden') return;
+    if (pendingRemoteState && !isUserEditing()) {
+      applyIfSafe(pendingRemoteState.state, pendingRemoteState.updatedAt);
+      return;
+    }
+    isPulling = true;
+    try {
+      const res = await fetch('/api/state', {
+        method: 'GET',
+        headers: { Accept: 'application/json' },
+        credentials: 'same-origin',
+        cache: 'no-store'
+      });
+      if (res.status === 401) {
+        if (isInitial && typeof window.clearLocalSessionOnly === 'function') {
+          window.clearLocalSessionOnly();
+        }
+        return;
+      }
+      if (!res.ok) return;
+      const data = await res.json().catch(() => null);
+      if (data && data.ok && data.state) {
+        const snap = JSON.stringify(data.state);
+        if (snap !== lastPayload || (data.updatedAt && data.updatedAt !== lastUpdatedAt)) {
+          applyIfSafe(data.state, data.updatedAt);
+        }
+      }
+    } catch {
+      // Modo offline temporal
+    } finally {
+      isPulling = false;
+    }
+  }
+
+  function startRealtimePolling() {
+    if (pollTimer || !neonConfigured) return;
+    pollTimer = setInterval(() => {
+      pullLatestState(false);
+    }, 5000);
+  }
+
+  function stopRealtimePolling() {
+    if (pollTimer) {
+      clearInterval(pollTimer);
+      pollTimer = null;
+    }
+  }
+
+  async function initNeonSync() {
     try {
       const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
       const tId = ctrl ? setTimeout(() => ctrl.abort(), 3500) : null;
@@ -138,6 +229,7 @@
       if (healthRes.status === 404 || healthRes.status === 503) {
         remoteEnabled = false;
         neonConfigured = false;
+        setStatusBadge(false, 'Modo local · v2.1');
         return;
       }
 
@@ -145,39 +237,34 @@
       if (!health || !health.configured) {
         remoteEnabled = false;
         neonConfigured = false;
+        setStatusBadge(false, 'Modo local · v2.1');
         return;
       }
 
       neonConfigured = true;
       remoteEnabled = true;
+      setStatusBadge(true, 'En línea · Tiempo real');
       if (typeof window.setNeonStatus === 'function') {
         window.setNeonStatus({ configured: true, initialized: Boolean(health.initialized) });
       }
 
-      if (!health.initialized) return;
-
-      const res = await fetch('/api/state', {
-        method: 'GET',
-        headers: { Accept: 'application/json' },
-        credentials: 'same-origin',
-        cache: 'no-store'
-      });
-      if (res.status === 401) {
-        if (typeof window.clearLocalSessionOnly === 'function') {
-          window.clearLocalSessionOnly();
-        }
-        return;
-      }
-      if (!res.ok) return;
-      const data = await res.json().catch(() => null);
-      if (data && data.ok && data.state && typeof window.applyRemoteState === 'function') {
-        lastPayload = JSON.stringify(data.state);
-        window.applyRemoteState(data.state);
-      }
+      await pullLatestState(true);
+      startRealtimePolling();
     } catch {
-      // Modo offline o servidor sin API: continúa con localStorage
+      remoteEnabled = false;
+      setStatusBadge(false, 'Modo local · v2.1');
     }
   }
+
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible' && neonConfigured) {
+      pullLatestState(false);
+    }
+  });
+
+  window.addEventListener('focus', () => {
+    if (neonConfigured) pullLatestState(false);
+  });
 
   window.addEventListener('pagehide', () => {
     if (!remoteEnabled || typeof window.getLocalStateSnapshot !== 'function') return;
@@ -186,8 +273,8 @@
   });
 
   if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', pullStateFromNeon, { once: true });
+    document.addEventListener('DOMContentLoaded', initNeonSync, { once: true });
   } else {
-    pullStateFromNeon();
+    initNeonSync();
   }
 })();

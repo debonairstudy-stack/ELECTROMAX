@@ -69,15 +69,66 @@ module.exports = async function handler(req, res) {
         return;
       }
 
-      // Seguridad por rol: un estudiante no puede modificar cuentas, roles, contraseñas ni branding
+      // Seguridad por rol y concurrencia en tiempo real:
+      // Un estudiante no puede sobrescribir cuentas, configuración docente ni el progreso de otros estudiantes.
       if (session.role !== 'teacher') {
         const currentRows = await sql`
           SELECT data FROM electromax_state WHERE id = 'main' LIMIT 1
         `;
         const current = currentRows[0]?.data;
         if (current && typeof current === 'object') {
-          if (current.users) state.users = current.users;
-          if (current.branding) state.branding = current.branding;
+          const teacherOwnedKeys = [
+            'users',
+            'branding',
+            'activitiesByCourse',
+            'schedulesByCourse',
+            'libraryItems',
+            'externalLabs',
+            'customModules',
+            'questionBanks',
+            'crosswordsByAct',
+            'challengeConfig',
+            'disabledChallenges',
+            'glossaryTerms',
+            'attendance'
+          ];
+          for (const k of teacherOwnedKeys) {
+            if (current[k] !== undefined) state[k] = current[k];
+          }
+
+          // Conservar todos los perfiles existentes y actualizar únicamente el perfil del estudiante actual
+          const userRec = current.users?.[session.username];
+          const myProfileId = userRec?.profileId || state.active;
+          if (Array.isArray(current.profiles)) {
+            const incomingMine = Array.isArray(state.profiles)
+              ? state.profiles.find((p) => p && p.id === myProfileId)
+              : null;
+            const mergedProfiles = current.profiles.map((p) =>
+              p && p.id === myProfileId && incomingMine ? incomingMine : p
+            );
+            if (incomingMine && !mergedProfiles.some((p) => p && p.id === myProfileId)) {
+              mergedProfiles.push(incomingMine);
+            }
+            state.profiles = mergedProfiles;
+          }
+
+          // Combinar entregas (submissionsByCourse) sin borrar las de otros estudiantes
+          if (current.submissionsByCourse && typeof current.submissionsByCourse === 'object') {
+            const mergedSubs = JSON.parse(JSON.stringify(current.submissionsByCourse));
+            const incSubs = state.submissionsByCourse && typeof state.submissionsByCourse === 'object' ? state.submissionsByCourse : {};
+            for (const [grp, actMap] of Object.entries(incSubs)) {
+              if (!actMap || typeof actMap !== 'object') continue;
+              mergedSubs[grp] = mergedSubs[grp] || {};
+              for (const [actId, list] of Object.entries(actMap)) {
+                if (!Array.isArray(list)) continue;
+                const existingList = Array.isArray(mergedSubs[grp][actId]) ? mergedSubs[grp][actId] : [];
+                const others = existingList.filter((s) => s && s.studentProfileId !== myProfileId);
+                const mine = list.filter((s) => s && s.studentProfileId === myProfileId);
+                mergedSubs[grp][actId] = [...others, ...mine];
+              }
+            }
+            state.submissionsByCourse = mergedSubs;
+          }
         }
       }
 
