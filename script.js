@@ -999,7 +999,11 @@ function getActivitySubmissions(actRef,c=getActiveCourse(),p=getActiveParallel()
   const sched=getActivitySchedule(actId,c,p);
   const existing=db.submissionsByCourse[g][actId];
   if(Array.isArray(existing)&&existing.length){
-    syncSubmissionRequestsWithSchedule(actId,c,p,sched);
+    if(sched.enabled&&existing[0]&&!existing[0].enabled){
+      existing[0].enabled=true;
+      existing[0].startDate=sched.startDate||existing[0].startDate||'';
+      existing[0].endDate=sched.endDate||existing[0].endDate||'';
+    }
     return existing;
   }
   const defaultReq={
@@ -1421,7 +1425,8 @@ function classroom(){
 const moduleTabs=[
   ['aprende','book','APRENDE','Comprende conceptos clave, diagramas y ejemplos'],
   ['experimenta','flask','EXPERIMENTA','Manipula simuladores y comprueba variables'],
-  ['desafiate','bolt','DESAFÍATE','Aplica lo aprendido en retos con retroalimentación']
+  ['desafiate','bolt','DESAFÍATE','Aplica lo aprendido en retos con retroalimentación'],
+  ['produccion','upload','MI PRODUCCIÓN','Documenta y sube tus evidencias de la actividad']
 ];
 
 function list(items){return `<ul class="list">${items.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`}
@@ -1794,15 +1799,24 @@ function renderMiProduccionBlock(a,i,p){
   </div>`;
 }
 
+function produccionSectionHTML(a,i,p){
+  return `<div class="section-banner section-produccion">
+      <div class="eyebrow">Mi producción · Evidencias y entregas</div>
+      <h2>Entrega de actividad: ${esc(a.product)}</h2>
+      <p>Documenta tus materiales, esquemas, procedimiento y sube tus archivos o enlaces para evaluación docente.</p>
+    </div>
+    ${renderMiProduccionBlock(a,i,p)}`;
+}
+
 function desafiateSectionHTML(a,i,p){
   const curCourse=getActiveCourse(), curParallel=getActiveParallel();
   const savedRef=p.reflections?.[curCourse+':'+a.id]??p.reflections?.[curCourse+'-'+i]??p.reflections?.[i]??'';
-  const customBlocks=(a.blocks?.desafiate||[]).filter(b=>!b.hidden);
+  const customBlocks=(a.blocks?.desafiate||[]).filter(b=>!b.hidden&&!(b?.type==='project_access'&&b?.subtype==='full_submission'));
   const isSeeded=Boolean(a.blocksSeeded);
   return `<div class="section-banner section-desafiate">
-      <div class="eyebrow">Desafíate · Experiencias lúdicas y Mi producción</div>
+      <div class="eyebrow">Desafíate · Experiencias lúdicas y retos</div>
       <h2>Reto técnico: ${esc(a.product)}</h2>
-      <p>Participa en bancos de preguntas, juegos interactivos, detección de fallas y documenta tus experiencias sin calificaciones académicas.</p>
+      <p>Participa en bancos de preguntas, juegos interactivos, detección de fallas y retos técnicos aplicados.</p>
     </div>
 
     ${isSeeded
@@ -1811,7 +1825,6 @@ function desafiateSectionHTML(a,i,p){
       : `${customBlocks.map(b=>renderSingleBlockHTML(b,a,i)).join('')}
          ${typeof renderInlineSectionBlocksPanel==='function'?renderInlineSectionBlocksPanel(a,'desafiate'):''}
          ${typeof renderDesafiateHubHTML==='function'?renderDesafiateHubHTML(a,i):`<div class="subpanel" style="margin-top:16px;">${challengeHTML()}</div>`}
-         ${renderMiProduccionBlock(a,i,p)}
          <div class="subpanel" style="margin-top:16px;">
            <h3>Formulación de preguntas y reflexión técnica</h3>
            <p class="muted" style="margin-bottom:8px;">${esc(a.reflect)}</p>
@@ -1837,6 +1850,7 @@ function module(){
   let inner='';
   if(tab==='aprende')inner=learnSectionHTML(a,moduleId,p);
   else if(tab==='experimenta')inner=experimentSectionHTML(a,moduleId);
+  else if(tab==='produccion')inner=produccionSectionHTML(a,moduleId,p);
   else inner=desafiateSectionHTML(a,moduleId,p);
 
   const editActive=Boolean(isTeacherUI()&&typeof editorState!=='undefined'&&editorState.activityEditMode);
@@ -3373,6 +3387,7 @@ async function handle(act){
       sched.enabled=!sched.enabled;
       db.schedulesByCourse[gKey][actObj.id]=sched;
       syncSubmissionRequestsWithSchedule(actObj.id,c,pKey,sched);
+      if(sched.enabled&&db.disabledChallenges)delete db.disabledChallenges[actObj.id];
       save();
       toast(`Entrega de "${actObj.t}" ${sched.enabled?'habilitada':'deshabilitada'} en ${COURSES[c].short} “${pKey}”.`);
       render();
@@ -3417,7 +3432,7 @@ async function handle(act){
     case 'enableallacts':{
       if(!isTeacherSession())break;
       const c=getActiveCourse(), pKey=getActiveParallel(), gKey=c+'-'+pKey;
-      getCourseActivities(c,false).forEach(a=>{const s=getActivitySchedule(a.id,c,pKey);s.enabled=true;db.schedulesByCourse[gKey][a.id]=s;syncSubmissionRequestsWithSchedule(a.id,c,pKey,s);});
+      getCourseActivities(c,false).forEach(a=>{const s=getActivitySchedule(a.id,c,pKey);s.enabled=true;db.schedulesByCourse[gKey][a.id]=s;syncSubmissionRequestsWithSchedule(a.id,c,pKey,s);if(db.disabledChallenges)delete db.disabledChallenges[a.id];});
       save();
       toast('Todas las actividades habilitadas en '+COURSES[c].short+' “'+pKey+'”.');
       render();
@@ -4607,9 +4622,19 @@ async function handle(act){
     }
     case 'subtoggle':{
       if(!isTeacherSession())break;
-      const reqs=getActivitySubmissions(v,getActiveCourse(),getActiveParallel());
+      const c=getActiveCourse(), pKey=getActiveParallel(), gKey=c+'-'+pKey;
+      const reqs=getActivitySubmissions(v,c,pKey);
       const req=reqs.find(r=>r.id===w);
-      if(req){req.enabled=!req.enabled;save();render();toast(req.enabled?'Entrega habilitada/reabierta.':'Entrega cerrada.');}
+      if(req){
+        req.enabled=!req.enabled;
+        if(reqs.indexOf(req)===0||req.id==='sub_'+v+'_1'){
+          const sched=getActivitySchedule(v,c,pKey);
+          sched.enabled=Boolean(req.enabled);
+          db.schedulesByCourse[gKey][v]=sched;
+        }
+        if(req.enabled&&db.disabledChallenges)delete db.disabledChallenges[v];
+        save();render();toast(req.enabled?'Entrega y desafíos habilitados.':'Entrega cerrada.');
+      }
       break;
     }
     case 'subtoggleedit':{
@@ -4621,7 +4646,8 @@ async function handle(act){
     }
     case 'subsavedates':{
       if(!isTeacherSession())break;
-      const reqs=getActivitySubmissions(v,getActiveCourse(),getActiveParallel());
+      const c=getActiveCourse(), pKey=getActiveParallel(), gKey=c+'-'+pKey;
+      const reqs=getActivitySubmissions(v,c,pKey);
       const req=reqs.find(r=>r.id===w);
       if(req){
         const sd=$('subsd_'+w)?.value||'';
@@ -4632,6 +4658,11 @@ async function handle(act){
         if(modEl)req.modalityMode=modEl.value||'both';
         const maxEl=$('submax_'+w);
         if(maxEl)req.maxMembers=Math.max(0,Math.min(15,Number(maxEl.value)||0));
+        if(reqs.indexOf(req)===0||req.id==='sub_'+v+'_1'){
+          const sched=getActivitySchedule(v,c,pKey);
+          sched.startDate=sd;sched.endDate=ed;
+          db.schedulesByCourse[gKey][v]=sched;
+        }
         save();render();toast('Configuración de solicitud guardada.');
       }
       break;

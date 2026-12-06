@@ -1942,6 +1942,11 @@ body.light .tag.done {
   background: color-mix(in srgb, var(--yellow) 14%, var(--panel2));
 }
 
+.phase-tab.tab-produccion[aria-selected="true"] {
+  color: var(--green, #36d399);
+  background: color-mix(in srgb, var(--green, #36d399) 14%, var(--panel2));
+}
+
 .section-shell-aprende {
   border-top: 3px solid var(--cyan);
 }
@@ -1983,6 +1988,14 @@ body.light .tag.done {
 
 .section-desafiate .eyebrow {
   color: var(--yellow);
+}
+
+.section-produccion {
+  border-left: 4px solid var(--green, #36d399);
+}
+
+.section-produccion .eyebrow {
+  color: var(--green, #36d399);
 }
 
 .learn-grid {
