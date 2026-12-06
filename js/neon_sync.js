@@ -6,6 +6,7 @@
   const isHttp = typeof window !== 'undefined' && /^https?:$/i.test(window.location?.protocol || '');
   let syncTimer = null;
   let pollTimer = null;
+  let retryHealthTimer = null;
   let lastPayload = '';
   let lastUpdatedAt = '';
   let pendingRemoteState = null;
@@ -44,6 +45,16 @@
     window.applyRemoteState(remoteState);
   }
 
+  function handleSessionExpired() {
+    stopRealtimePolling();
+    if (typeof window.toast === 'function') {
+      window.toast('Sesión expirada en el servidor. Inicia sesión para sincronizar entre dispositivos.');
+    }
+    if (typeof window.clearLocalSessionOnly === 'function') {
+      window.clearLocalSessionOnly();
+    }
+  }
+
   async function pushState(snapshotJson, useKeepalive) {
     if (!remoteEnabled || !snapshotJson || snapshotJson === lastPayload) return;
     try {
@@ -56,17 +67,23 @@
       });
       if (res.status === 503 || res.status === 404) {
         remoteEnabled = false;
+        neonConfigured = false;
         setStatusBadge(false, 'Modo local · v2.1');
         return;
       }
-      if (res.status === 401) return;
+      if (res.status === 401) {
+        if (neonConfigured && !useKeepalive) {
+          handleSessionExpired();
+        }
+        return;
+      }
       if (res.ok) {
         lastPayload = snapshotJson;
         const data = await res.json().catch(() => null);
         if (data && data.updatedAt) lastUpdatedAt = data.updatedAt;
       }
     } catch {
-      // Sin conexión: localStorage sigue funcionando normalmente
+      // Error temporal de red: reintentará en el siguiente guardado/sincronización
     }
   }
 
@@ -82,11 +99,11 @@
     clearTimeout(syncTimer);
     syncTimer = setTimeout(() => {
       pushState(json, false);
-    }, 350);
+    }, 250);
   };
 
   window.neonLogin = async function (username, password) {
-    if (!remoteEnabled && !neonConfigured) {
+    if (typeof window.fetch !== 'function' || !isHttp) {
       return { localFallback: true };
     }
     try {
@@ -118,7 +135,7 @@
   };
 
   window.neonSetup = async function (payload) {
-    if (!remoteEnabled && !neonConfigured) {
+    if (typeof window.fetch !== 'function' || !isHttp) {
       return { localFallback: true };
     }
     try {
@@ -180,7 +197,7 @@
         cache: 'no-store'
       });
       if (res.status === 401) {
-        if (isInitial && typeof window.clearLocalSessionOnly === 'function') {
+        if (typeof window.clearLocalSessionOnly === 'function') {
           window.clearLocalSessionOnly();
         }
         return;
@@ -194,7 +211,7 @@
         }
       }
     } catch {
-      // Modo offline temporal
+      // Error temporal de red: reintenta en el próximo ciclo
     } finally {
       isPulling = false;
     }
@@ -204,7 +221,7 @@
     if (pollTimer || !neonConfigured) return;
     pollTimer = setInterval(() => {
       pullLatestState(false);
-    }, 5000);
+    }, 3000);
   }
 
   function stopRealtimePolling() {
@@ -217,7 +234,7 @@
   async function initNeonSync() {
     try {
       const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
-      const tId = ctrl ? setTimeout(() => ctrl.abort(), 3500) : null;
+      const tId = ctrl ? setTimeout(() => ctrl.abort(), 15000) : null;
       const healthRes = await fetch('/api/health', {
         method: 'GET',
         headers: { Accept: 'application/json' },
@@ -241,6 +258,11 @@
         return;
       }
 
+      if (retryHealthTimer) {
+        clearTimeout(retryHealthTimer);
+        retryHealthTimer = null;
+      }
+
       neonConfigured = true;
       remoteEnabled = true;
       setStatusBadge(true, 'En línea · Tiempo real');
@@ -251,8 +273,14 @@
       await pullLatestState(true);
       startRealtimePolling();
     } catch {
-      remoteEnabled = false;
-      setStatusBadge(false, 'Modo local · v2.1');
+      // Si el servidor estaba despertando (cold start) o sin red temporal, reintentar sin apagar Neon
+      setStatusBadge(false, 'Reconectando...');
+      if (!retryHealthTimer) {
+        retryHealthTimer = setTimeout(() => {
+          retryHealthTimer = null;
+          initNeonSync();
+        }, 8000);
+      }
     }
   }
 
