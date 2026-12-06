@@ -4,12 +4,19 @@ let schemaReady = false;
 let fallbackEphemeralSecret = null;
 
 function getDatabaseUrl() {
-  return (
+  let raw = (
     process.env.DATABASE_URL ||
     process.env.POSTGRES_URL ||
     process.env.NEON_DATABASE_URL ||
     ''
   ).trim();
+  if (/^(DATABASE_URL|POSTGRES_URL|NEON_DATABASE_URL)\s*=/i.test(raw)) {
+    raw = raw.replace(/^(DATABASE_URL|POSTGRES_URL|NEON_DATABASE_URL)\s*=/i, '').trim();
+  }
+  if ((raw.startsWith('"') && raw.endsWith('"')) || (raw.startsWith("'") && raw.endsWith("'"))) {
+    raw = raw.slice(1, -1).trim();
+  }
+  return raw;
 }
 
 function getSql() {
