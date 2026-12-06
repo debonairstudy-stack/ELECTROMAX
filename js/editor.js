@@ -649,18 +649,22 @@ function teacherMedia() {
           ${filtered.map(r => {
             const url = ElectroMediaDB.getCachedUrl(r);
             const senderName = resolveMediaSenderName(r);
+            const linkedPf = (typeof db !== 'undefined' && Array.isArray(db.productionFiles)) ? db.productionFiles.find(f => f && f.mediaId === r.id) : null;
+            const linkedProd = (linkedPf && typeof getProductionById === 'function') ? getProductionById(linkedPf.productionId) : null;
+            const hasGrade = linkedProd && linkedProd.grade !== undefined && linkedProd.grade !== null && linkedProd.grade !== '';
             const thumb = r.kind === 'image' && url
               ? `<img src="${url}" alt="${esc(r.title || r.name)}" class="media-thumb" data-act="zoomimg:${esc(url)}:${esc(r.title || r.name)}">`
               : `<div class="media-icon-box">${esc(r.ext?.toUpperCase() || r.kind.toUpperCase())}</div>`;
             return `<article class="card" style="padding:14px;background:var(--panel2);box-shadow:none;">
               ${thumb}
-              <div class="spread" style="margin-top:10px;gap:6px;"><span class="tag">${esc(r.kind)}</span><span class="tag ${r.published === false ? 'lock' : 'ok'}">${r.published === false ? 'Borrador' : 'Publicado'}</span><small class="muted">${formatFileSize(r.size)}</small></div>
+              <div class="spread" style="margin-top:10px;gap:6px;"><span class="tag">${esc(r.kind)}</span><span class="tag ${r.published === false ? 'lock' : 'ok'}">${r.published === false ? 'Borrador' : 'Publicado'}</span>${hasGrade ? `<span class="tag ${Number(linkedProd.grade) >= 51 ? 'ok' : 'lock'}">Nota: ${esc(String(linkedProd.grade))}/100</span>` : ''}<small class="muted">${formatFileSize(r.size)}</small></div>
               <h3 style="margin-top:6px;word-break:break-word;">${esc(r.title || r.name)}</h3>
               ${senderName ? `<div style="margin:4px 0;"><span class="tag" style="border-color:rgba(81,216,237,.45);color:var(--cyan);">Enviado por: ${esc(senderName)}</span></div>` : ''}
               ${r.title && r.title !== r.name ? `<small class="muted" style="display:block;">Archivo: ${esc(r.name)}</small>` : ''}
               ${r.desc ? `<p style="margin:4px 0 6px;font-size:13px;">${esc(r.desc)}</p>` : ''}
               <small class="muted">${esc(r.course === 'all' ? 'Todos los cursos' : (COURSES[r.course]?.short || r.course))}${r.topic ? ' · ' + esc(r.topic) : ''}${r.allowDownload === false ? ' · Solo lectura' : ''}</small>
               <div class="actions" style="margin-top:10px;">
+                ${linkedProd ? btn(hasGrade ? `Calificar (${linkedProd.grade}/100)` : 'Calificar nota', `openprod:${linkedProd.id}`, 'primary') : ''}
                 ${btn('Ver recurso', `mediapreview:${r.id}`, 'secondary')}
                 ${btn('Descargar', `mediadownload:${r.id}`, 'secondary')}
                 ${btn('Eliminar', `mediadelask:${r.id}`, 'danger')}

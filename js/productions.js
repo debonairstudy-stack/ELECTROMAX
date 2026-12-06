@@ -676,11 +676,11 @@ function renderTeacherProductionsView() {
                 const attCount = countProductionAttachments(pr);
                 return `<tr>
                   <td><strong>${String(idx + 1).padStart(2, '0')}. ${esc(act.t)}</strong><br><small class="muted">${esc(pr.title)}</small></td>
-                  <td><span class="tag ${st.cls}">${esc(st.label)}</span></td>
+                  <td><span class="tag ${st.cls}">${esc(st.label)}</span>${pr.grade!==undefined&&pr.grade!==null&&pr.grade!==''?`<br><span class="tag ${Number(pr.grade)>=51?'ok':'lock'}" style="margin-top:4px;">Nota: ${esc(String(pr.grade))}/100</span>`:''}</td>
                   <td><span class="tag ${pr.modality === 'grupal' ? 'now' : ''}">${pr.modality === 'grupal' ? `Grupal (${members.length})` : 'Individual'}</span>${pr.modality === 'grupal' ? `<br><small class="muted">${members.map(m => esc(m.fullName)).join(', ')}</small>` : ''}</td>
                   <td><small>${esc(formatProdDate(pr.updatedAt || pr.createdAt))}</small></td>
                   <td>${attCount}</td>
-                  <td>${btn('Abrir producción', 'openprod:' + pr.id, 'primary', 'style="padding:5px 10px;font-size:12px;"')}</td>
+                  <td>${btn(pr.grade!==undefined&&pr.grade!==null&&pr.grade!==''?`Calificar (${pr.grade}/100)`:'Calificar nota', 'openprod:' + pr.id, 'primary', 'style="padding:5px 10px;font-size:12px;"')}</td>
                 </tr>`;
               }).join('');
             }).join('')}
@@ -719,7 +719,7 @@ function renderTeacherProductionsView() {
       const ownerName = getUserFullNameByProfileId(latest.ownerProfileId);
       return `<tr>
         <td><strong>${esc(getUserFullName(u))}</strong><br><small class="muted">@${esc(username)}</small></td>
-        <td><span class="tag ${stMeta.cls}">${esc(stMeta.label)}</span></td>
+        <td><span class="tag ${stMeta.cls}">${esc(stMeta.label)}</span>${latest.grade!==undefined&&latest.grade!==null&&latest.grade!==''?`<br><span class="tag ${Number(latest.grade)>=51?'ok':'lock'}" style="margin-top:4px;">Nota: ${esc(String(latest.grade))}/100</span>`:''}</td>
         <td>
           <span class="tag ${latest.modality === 'grupal' ? 'now' : ''}">${latest.modality === 'grupal' ? `Grupal (${members.length})` : 'Individual'}</span>
           ${latest.modality === 'grupal' ? `<br><small class="muted">Resp: ${esc(ownerName)}</small>` : ''}
@@ -728,7 +728,7 @@ function renderTeacherProductionsView() {
         <td><strong>${attCount}</strong> archivo(s)</td>
         <td>
           <div style="display:flex;gap:6px;flex-wrap:wrap;">
-            ${btn('Abrir producción', 'openprod:' + latest.id, 'primary', 'style="padding:5px 10px;font-size:12px;"')}
+            ${btn(latest.grade!==undefined&&latest.grade!==null&&latest.grade!==''?`Calificar (${latest.grade}/100)`:'Calificar nota', 'openprod:' + latest.id, 'primary', 'style="padding:5px 10px;font-size:12px;"')}
           </div>
         </td>
       </tr>`;
