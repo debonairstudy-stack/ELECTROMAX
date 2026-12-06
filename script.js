@@ -3946,6 +3946,7 @@ async function handle(act){
           <div class="spread" style="flex-wrap:wrap;gap:6px;margin-bottom:8px;">
             <span class="tag">${esc(COURSES[linkedProd.course||'6to']?.short||'6°')} “${esc(linkedProd.parallel||'A')}” · Act. ${String(displayIdx+1).padStart(2,'0')}</span>
             <span class="tag ${stMeta.cls}">${esc(stMeta.label)}</span>
+            ${linkedProd.grade!==undefined&&linkedProd.grade!==null&&linkedProd.grade!==''?`<span class="tag ${Number(linkedProd.grade)>=51?'ok':'lock'}">Nota: ${esc(String(linkedProd.grade))}/100</span>`:''}
             <span class="tag">${linkedProd.modality==='grupal'?`Grupal (${members.length})`:'Individual'}</span>
           </div>
           <h3 style="margin:4px 0;">${esc(linkedProd.title)}</h3>
@@ -3964,13 +3965,14 @@ async function handle(act){
               ${linkedProd.results?`<p class="wraptext"><b>Resultados:</b> ${esc(linkedProd.results)}</p>`:''}
               ${linkedProd.conclusions?`<p class="wraptext"><b>Conclusiones:</b> ${esc(linkedProd.conclusions)}</p>`:''}
               ${evidencesHtml}
-              <p class="wraptext" style="margin-top:10px;"><b>Observación docente:</b> ${esc(linkedProd.feedback||'Pendiente de revisión docente')}</p>
+              ${linkedProd.grade!==undefined&&linkedProd.grade!==null&&linkedProd.grade!==''?`<p class="wraptext" style="margin-top:10px;"><b>Calificación / Nota:</b> <span class="tag ${Number(linkedProd.grade)>=51?'ok':'lock'}">${esc(String(linkedProd.grade))}/100</span></p>`:''}
+              <p class="wraptext" style="margin-top:8px;"><b>Observación docente:</b> ${esc(linkedProd.feedback||'Pendiente de revisión docente')}</p>
             </div>
           </details>
         </div>`;
       }
 
-      openModal(rec.title||rec.name,`${metaHeader}${body}${prodDocSection}<div class="actions" style="margin-top:12px;">${linkedProd&&isTeacherSession()?btn('Abrir revisión docente','openprod:'+linkedProd.id,'primary'):''}${rec.kind==='image'&&u?btn('Pantalla completa',`zoomimg:${esc(u)}:${esc(rec.title||rec.name)}`,'secondary'):''}${canDl?btn('Descargar archivo','mediadownload:'+rec.id,'secondary'):''}${btn('Cerrar','closemodal','secondary')}</div>`);
+      openModal(rec.title||rec.name,`${metaHeader}${body}${prodDocSection}<div class="actions" style="margin-top:12px;">${linkedProd&&isTeacherSession()?btn(linkedProd.grade!==undefined&&linkedProd.grade!==null&&linkedProd.grade!==''?`Calificar (${linkedProd.grade}/100)`:'Calificar nota','openprod:'+linkedProd.id,'primary'):''}${rec.kind==='image'&&u?btn('Pantalla completa',`zoomimg:${esc(u)}:${esc(rec.title||rec.name)}`,'secondary'):''}${canDl?btn('Descargar archivo','mediadownload:'+rec.id,'secondary'):''}${btn('Cerrar','closemodal','secondary')}</div>`);
       break;
     }
     case 'mediadownload':{
@@ -6707,11 +6709,25 @@ document.addEventListener('submit',async e=>{
     if(!isTeacherSession())return;
     const prod=typeof getProductionById==='function'?getProductionById(e.target.dataset.prodid):null;
     if(!prod){closeModal();return;}
+    const rawGrade=($('rpGrade')?.value??'').trim();
+    if(rawGrade!==''){
+      const gNum=Number(rawGrade);
+      if(!Number.isFinite(gNum)||gNum<0||gNum>100){
+        toast('Ingresa una calificación válida entre 0 y 100.');
+        return;
+      }
+      prod.grade=Math.round(gNum);
+      prod.gradedAt=new Date().toISOString();
+      prod.gradedBy=currentSession?.name||currentSession?.username||'Docente';
+    }else{
+      delete prod.grade;
+    }
     prod.feedback=($('rpFeedback')?.value||'').slice(0,1200);
     prod.status=$('rpStatus')?.value||'revisado';
+    if(rawGrade!==''&&prod.status==='entregado')prod.status='revisado';
     prod.pubStatus=$('rpPub')?.value||'privado';
     prod.updatedAt=new Date().toISOString();
-    save();closeModal();toast('Revisión y observaciones guardadas (sin calificación).');render();
+    save();closeModal();toast(rawGrade!==''?`Calificación (${prod.grade}/100) y revisión guardadas.`:'Revisión y observaciones guardadas.');render();
     return;
   }
 

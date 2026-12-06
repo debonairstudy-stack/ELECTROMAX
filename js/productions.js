@@ -509,6 +509,7 @@ function renderProductionCard(prod, viewerProfileId, isTeacher = false) {
     <div class="spread" style="margin-top:4px;gap:6px;flex-wrap:wrap;">
       <span class="tag">${esc(COURSES[prod.course || '6to']?.short || '6°')} “${esc(prod.parallel || 'A')}” · Act. ${String(displayIdx + 1).padStart(2, '0')}</span>
       <span class="tag ${stMeta.cls}">${esc(stMeta.label)}</span>
+      ${prod.grade !== undefined && prod.grade !== null && prod.grade !== '' ? `<span class="tag ${Number(prod.grade) >= 51 ? 'ok' : 'lock'}">Nota: ${esc(String(prod.grade))}/100</span>` : ''}
       <span class="tag ${prod.modality === 'grupal' ? 'now' : ''}">${prod.modality === 'grupal' ? `Grupal (${members.length})` : 'Individual'}</span>
       ${isPub ? '<span class="tag ok">Galería autorizada</span>' : ''}
     </div>
@@ -528,12 +529,13 @@ function renderProductionCard(prod, viewerProfileId, isTeacher = false) {
         ${prod.results ? `<p class="wraptext"><b>Resultados:</b> ${esc(prod.results)}</p>` : ''}
         ${prod.conclusions ? `<p class="wraptext"><b>Conclusiones:</b> ${esc(prod.conclusions)}</p>` : ''}
         ${renderEvidencesPreviewHTML(prod)}
-        <p class="wraptext" style="margin-top:10px;"><b>Observación docente (sin nota):</b> ${esc(prod.feedback || 'Pendiente de revisión docente')}</p>
+        ${prod.grade !== undefined && prod.grade !== null && prod.grade !== '' ? `<p class="wraptext" style="margin-top:10px;"><b>Calificación / Nota:</b> <span class="tag ${Number(prod.grade) >= 51 ? 'ok' : 'lock'}">${esc(String(prod.grade))}/100</span></p>` : ''}
+        <p class="wraptext" style="margin-top:8px;"><b>Observación docente:</b> ${esc(prod.feedback || 'Pendiente de revisión docente')}</p>
       </div>
     </details>
     <div class="actions" style="margin-top:auto;padding-top:6px;">
       ${isTeacher
-        ? btn('Abrir producción', 'openprod:' + prod.id, 'primary')
+        ? `${btn(prod.grade !== undefined && prod.grade !== null && prod.grade !== '' ? `Calificar (${prod.grade}/100)` : 'Calificar nota', 'openprod:' + prod.id, 'primary')}`
         : `${isOwner ? `${btn('Editar', 'editprod:' + prod.id, 'secondary')} ${btn('Eliminar', 'delprodask:' + prod.id, 'danger')}` : ''}
            ${!isOwner && isMember ? btn('Informar etiquetado incorrecto', 'wrongtagask:' + prod.id, 'secondary') : ''}
            ${files.length > 0 ? btn('Descargar evidencias', 'downloadallprod:' + prod.id, 'secondary') : ''}`}
@@ -864,11 +866,11 @@ function openReviewProductionModal(prodId) {
     </details>
 
     <form id="reviewProductionModalForm" data-prodid="${esc(prod.id)}" style="border-top:1px solid var(--line);padding-top:12px;">
-      <div class="field">
-        <label for="rpFeedback">Observaciones docentes (orientación formativa, sin calificación)</label>
-        <textarea id="rpFeedback" rows="3" maxlength="1200" placeholder="Escribe comentarios técnicos constructivos para el estudiante o equipo...">${esc(prod.feedback || '')}</textarea>
-      </div>
       <div class="grid g2">
+        <div class="field">
+          <label for="rpGrade">Calificación / Nota (0 a 100)</label>
+          <input type="number" id="rpGrade" min="0" max="100" step="1" placeholder="Ej. 85" value="${prod.grade !== undefined && prod.grade !== null && prod.grade !== '' ? esc(String(prod.grade)) : ''}">
+        </div>
         <div class="field">
           <label for="rpStatus">Estado de revisión</label>
           <select id="rpStatus">
@@ -877,16 +879,20 @@ function openReviewProductionModal(prodId) {
             <option value="complementacion" ${normSt === 'complementacion' ? 'selected' : ''}>Requiere complementación</option>
           </select>
         </div>
-        <div class="field">
-          <label for="rpPub">Visibilidad en galería</label>
-          <select id="rpPub">
-            <option value="privado" ${!isPub ? 'selected' : ''}>Privado / En desarrollo</option>
-            <option value="autorizado" ${isPub ? 'selected' : ''}>Autorizado para galería</option>
-          </select>
-        </div>
+      </div>
+      <div class="field">
+        <label for="rpPub">Visibilidad en galería</label>
+        <select id="rpPub">
+          <option value="privado" ${!isPub ? 'selected' : ''}>Privado / En desarrollo</option>
+          <option value="autorizado" ${isPub ? 'selected' : ''}>Autorizado para galería</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="rpFeedback">Observaciones docentes</label>
+        <textarea id="rpFeedback" rows="3" maxlength="1200" placeholder="Escribe comentarios técnicos constructivos para el estudiante o equipo...">${esc(prod.feedback || '')}</textarea>
       </div>
       <div class="actions">
-        <button type="submit" class="btn primary">Guardar revisión</button>
+        <button type="submit" class="btn primary">Calificar y guardar revisión</button>
         <button type="button" class="btn secondary" data-act="closemodal">Cerrar</button>
       </div>
     </form>

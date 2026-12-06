@@ -3041,6 +3041,8 @@ html.is-reordering * {
   background: transparent;
   color: inherit;
   cursor: pointer;
+  word-break: break-word;
+  overflow-wrap: anywhere;
 }
 
 .notif-item:hover {
@@ -3690,8 +3692,13 @@ pre {
   }
 
   .notif-dropdown {
-    width: min(340px, calc(100vw - 24px));
-    right: -6px;
+    position: fixed;
+    top: 64px;
+    left: 12px;
+    right: 12px;
+    width: auto;
+    max-height: min(72dvh, 460px);
+    z-index: 80;
   }
 
   .challenge-card-grid {
