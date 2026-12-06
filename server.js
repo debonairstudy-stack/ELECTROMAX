@@ -23,6 +23,7 @@ if (fs.existsSync(envPath)) {
 const healthHandler = require('./api/health');
 const stateHandler = require('./api/state');
 const authHandler = require('./api/auth');
+const mediaHandler = require('./api/media');
 
 const MIME_TYPES = {
   '.html': 'text/html; charset=utf-8',
@@ -133,6 +134,10 @@ const server = http.createServer(async (req, res) => {
     }
     if (pathname === '/api/state') {
       await stateHandler(req, res);
+      return;
+    }
+    if (pathname === '/api/media') {
+      await mediaHandler(req, res);
       return;
     }
 

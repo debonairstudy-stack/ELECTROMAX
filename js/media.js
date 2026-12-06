@@ -277,12 +277,95 @@ function sanitizeSvgText(svgText) {
 const ElectroMediaDB = (() => {
   const DB_NAME = 'electromax-media-v1';
   const STORE = 'files';
+  const MAX_REMOTE_BYTES = 4.2 * 1024 * 1024;
   const memoryFallback = new Map();
   const objectUrlCache = new Map();
   let dbPromise = null;
+  let remoteMediaSupported = typeof window !== 'undefined' && /^https?:$/i.test(window.location?.protocol || '') && typeof window.fetch === 'function';
 
   function hasIDB() {
     return typeof indexedDB !== 'undefined';
+  }
+
+  function blobToBase64(blob) {
+    return new Promise((resolve, reject) => {
+      try {
+        const reader = new FileReader();
+        reader.onload = () => {
+          const res = String(reader.result || '');
+          const idx = res.indexOf(',');
+          resolve(idx >= 0 ? res.slice(idx + 1) : res);
+        };
+        reader.onerror = () => reject(reader.error);
+        reader.readAsDataURL(blob);
+      } catch (e) {
+        reject(e);
+      }
+    });
+  }
+
+  function base64ToBlob(base64, mimeType) {
+    const bin = atob(base64);
+    const len = bin.length;
+    const bytes = new Uint8Array(len);
+    for (let i = 0; i < len; i++) bytes[i] = bin.charCodeAt(i);
+    return new Blob([bytes], { type: mimeType || 'application/octet-stream' });
+  }
+
+  function extractMediaMeta(rec) {
+    const { blob, dataUrl, remoteUrl, dataBase64, ...meta } = rec || {};
+    return meta;
+  }
+
+  async function saveLocalOnly(clean) {
+    memoryFallback.set(clean.id, clean);
+    objectUrlCache.delete(clean.id);
+    const database = await openDB();
+    if (!database) return clean;
+    return new Promise((resolve, reject) => {
+      const tx = database.transaction(STORE, 'readwrite');
+      tx.objectStore(STORE).put(clean);
+      tx.oncomplete = () => resolve(clean);
+      tx.onerror = () => reject(tx.error);
+    });
+  }
+
+  async function syncMediaToRemote(clean) {
+    if (!remoteMediaSupported) return;
+    try {
+      let dataBase64 = null;
+      if (clean.blob) {
+        if ((clean.blob.size || clean.size || 0) > MAX_REMOTE_BYTES) {
+          if (typeof window.toast === 'function') {
+            window.toast('Archivo mayor a 4 MB: guardado solo en este dispositivo.');
+          }
+          return;
+        }
+        dataBase64 = await blobToBase64(clean.blob);
+      } else if (typeof clean.dataUrl === 'string' && clean.dataUrl.includes(',')) {
+        const b64 = clean.dataUrl.split(',')[1] || '';
+        if (b64.length * 0.75 > MAX_REMOTE_BYTES) return;
+        dataBase64 = b64;
+      }
+
+      const res = await fetch('/api/media', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'same-origin',
+        body: JSON.stringify({
+          id: clean.id,
+          meta: extractMediaMeta(clean),
+          mimeType: clean.mime || clean.blob?.type || 'application/octet-stream',
+          sizeBytes: clean.size || clean.blob?.size || 0,
+          dataBase64
+        })
+      });
+      if (res.status === 503 || res.status === 404) {
+        remoteMediaSupported = false;
+      }
+    } catch {
+      // Sin conexión o modo local: IndexedDB conserva el archivo
+    }
   }
 
   function openDB() {
@@ -315,19 +398,12 @@ const ElectroMediaDB = (() => {
       storageDriver: hasIDB() ? 'indexeddb' : 'memory',
       remoteUrl: record.remoteUrl || null
     };
-    memoryFallback.set(clean.id, clean);
-    objectUrlCache.delete(clean.id);
-    const database = await openDB();
-    if (!database) return clean;
-    return new Promise((resolve, reject) => {
-      const tx = database.transaction(STORE, 'readwrite');
-      tx.objectStore(STORE).put(clean);
-      tx.oncomplete = () => resolve(clean);
-      tx.onerror = () => reject(tx.error);
-    });
+    const saved = await saveLocalOnly(clean);
+    await syncMediaToRemote(clean);
+    return saved;
   }
 
-  async function get(id) {
+  async function getLocal(id) {
     if (!id) return null;
     if (memoryFallback.has(id)) return memoryFallback.get(id);
     const database = await openDB();
@@ -343,7 +419,45 @@ const ElectroMediaDB = (() => {
     });
   }
 
-  async function list() {
+  async function get(id) {
+    if (!id) return null;
+    const local = await getLocal(id);
+    if (local && (local.blob || local.dataUrl || local.remoteUrl)) return local;
+
+    if (remoteMediaSupported) {
+      try {
+        const res = await fetch(`/api/media?id=${encodeURIComponent(id)}`, {
+          method: 'GET',
+          headers: { Accept: 'application/json' },
+          credentials: 'same-origin',
+          cache: 'no-store'
+        });
+        if (res.status === 503 || res.status === 404 && !local) {
+          if (res.status === 503) remoteMediaSupported = false;
+        }
+        if (res.ok) {
+          const data = await res.json().catch(() => null);
+          const item = data?.item;
+          if (item && item.dataBase64) {
+            const blob = base64ToBlob(item.dataBase64, item.mime);
+            const { dataBase64, ...rest } = item;
+            const hydrated = {
+              ...rest,
+              blob,
+              storageDriver: 'neon'
+            };
+            await saveLocalOnly(hydrated);
+            return hydrated;
+          }
+        }
+      } catch {
+        // Fallback local si no hay red
+      }
+    }
+    return local;
+  }
+
+  async function listLocal() {
     const database = await openDB();
     if (!database) return Array.from(memoryFallback.values());
     return new Promise((resolve) => {
@@ -359,6 +473,47 @@ const ElectroMediaDB = (() => {
     });
   }
 
+  async function list() {
+    const localRows = await listLocal();
+    const byId = new Map();
+    localRows.forEach((r) => {
+      if (r && r.id) byId.set(r.id, r);
+    });
+
+    if (remoteMediaSupported) {
+      try {
+        const res = await fetch('/api/media', {
+          method: 'GET',
+          headers: { Accept: 'application/json' },
+          credentials: 'same-origin',
+          cache: 'no-store'
+        });
+        if (res.status === 503) {
+          remoteMediaSupported = false;
+        } else if (res.ok) {
+          const data = await res.json().catch(() => null);
+          if (Array.isArray(data?.items)) {
+            data.items.forEach((item) => {
+              if (!item || !item.id) return;
+              const existing = byId.get(item.id);
+              if (existing) {
+                byId.set(item.id, { ...item, ...existing, blob: existing.blob });
+              } else {
+                byId.set(item.id, item);
+              }
+            });
+          }
+        }
+      } catch {
+        // Fallback a listado local
+      }
+    }
+
+    const merged = Array.from(byId.values());
+    merged.sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')));
+    return merged;
+  }
+
   async function remove(id) {
     memoryFallback.delete(id);
     const prevUrl = objectUrlCache.get(id);
@@ -366,6 +521,14 @@ const ElectroMediaDB = (() => {
       try { URL.revokeObjectURL(prevUrl); } catch {}
     }
     objectUrlCache.delete(id);
+    if (remoteMediaSupported) {
+      try {
+        await fetch(`/api/media?id=${encodeURIComponent(id)}`, {
+          method: 'DELETE',
+          credentials: 'same-origin'
+        });
+      } catch {}
+    }
     const database = await openDB();
     if (!database) return true;
     return new Promise((resolve) => {
@@ -379,7 +542,24 @@ const ElectroMediaDB = (() => {
   async function updateMeta(id, patch) {
     const cur = await get(id);
     if (!cur) return null;
-    return put({ ...cur, ...patch });
+    const next = { ...cur, ...patch, updatedAt: new Date().toISOString() };
+    await saveLocalOnly(next);
+    if (remoteMediaSupported) {
+      try {
+        await fetch('/api/media', {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          credentials: 'same-origin',
+          body: JSON.stringify({
+            id: next.id,
+            meta: extractMediaMeta(next),
+            mimeType: next.mime || 'application/octet-stream',
+            sizeBytes: next.size || 0
+          })
+        });
+      } catch {}
+    }
+    return next;
   }
 
   function getCachedUrl(record) {

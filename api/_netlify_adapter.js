@@ -21,10 +21,15 @@ function createNetlifyHandler(apiHandler) {
       }
     }
 
+    const qs = event.queryStringParameters && typeof event.queryStringParameters === 'object'
+      ? new URLSearchParams(event.queryStringParameters).toString()
+      : '';
+    const fullUrl = (event.path || '/') + (qs ? `?${qs}` : '');
+
     const req = {
       method: event.httpMethod || 'GET',
       headers,
-      url: event.path || '/',
+      url: fullUrl,
       body: parsedBody,
       socket: { encrypted: headers['x-forwarded-proto'] === 'https' },
       on(ev, cb) {

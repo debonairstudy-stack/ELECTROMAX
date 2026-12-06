@@ -43,6 +43,16 @@ async function ensureSchema(sql) {
       updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     )
   `;
+  await sql`
+    CREATE TABLE IF NOT EXISTS electromax_media (
+      id TEXT PRIMARY KEY,
+      meta JSONB NOT NULL DEFAULT '{}'::jsonb,
+      data_base64 TEXT,
+      mime_type TEXT,
+      size_bytes BIGINT NOT NULL DEFAULT 0,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+  `;
   schemaReady = true;
 }
 
