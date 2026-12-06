@@ -575,6 +575,29 @@ function renderInlineSectionBlocksPanel(act, sec) {
 // ==============================================================================
 // 2. BIBLIOTECA MULTIMEDIA CENTRAL (IndexedDB · Sección 6)
 // ==============================================================================
+function resolveMediaSenderName(r) {
+  if (!r) return '';
+  if (r.uploadedByName) return r.uploadedByName;
+  if (r.ownerProfileId && typeof getUserFullNameByProfileId === 'function') {
+    const n = getUserFullNameByProfileId(r.ownerProfileId);
+    if (n && n !== 'Estudiante') return n;
+  }
+  if (typeof db !== 'undefined' && Array.isArray(db.productionFiles) && Array.isArray(db.productions)) {
+    const pf = db.productionFiles.find(f => f && f.mediaId === r.id);
+    if (pf) {
+      const prod = db.productions.find(p => p && p.id === pf.productionId);
+      if (prod?.ownerProfileId && typeof getUserFullNameByProfileId === 'function') {
+        return getUserFullNameByProfileId(prod.ownerProfileId);
+      }
+    }
+  }
+  if (r.uploadedBy && typeof db !== 'undefined' && db.users?.[r.uploadedBy]) {
+    if (typeof getUserFullName === 'function') return getUserFullName(db.users[r.uploadedBy]);
+    return db.users[r.uploadedBy].name || r.uploadedBy;
+  }
+  return r.uploadedBy || '';
+}
+
 function teacherMedia() {
   if (!teacherGuard()) return accessDeniedTeacher();
   if (!mediaUiState.loaded) refreshMediaList(true);
@@ -584,7 +607,8 @@ function teacherMedia() {
     if (mediaUiState.kind !== 'all' && r.kind !== mediaUiState.kind) return false;
     if (mediaUiState.course !== 'all' && r.course !== 'all' && r.course !== mediaUiState.course) return false;
     if (!q) return true;
-    return `${r.title || ''} ${r.name} ${r.desc || ''} ${r.topic || ''} ${r.kind}`.toLowerCase().includes(q);
+    const sender = resolveMediaSenderName(r);
+    return `${r.title || ''} ${r.name} ${r.desc || ''} ${r.topic || ''} ${r.kind} ${sender}`.toLowerCase().includes(q);
   });
 
   const totalBytes = mediaUiState.records.reduce((s, r) => s + Number(r.size || 0), 0);
@@ -609,7 +633,7 @@ function teacherMedia() {
 
   <section class="card">
     <div class="grid g3" style="margin-bottom:14px;">
-      <div class="field" style="margin:0;"><label for="mediaSearch">Buscar recurso</label><input id="mediaSearch" type="search" value="${esc(mediaUiState.search)}" placeholder="Título, nombre o temática..."></div>
+      <div class="field" style="margin:0;"><label for="mediaSearch">Buscar recurso</label><input id="mediaSearch" type="search" value="${esc(mediaUiState.search)}" placeholder="Título, nombre, estudiante o temática..."></div>
       <div class="field" style="margin:0;"><label for="mediaFilterKind">Tipo de archivo</label><select id="mediaFilterKind">
         <option value="all">Todos los tipos</option>
         ${Object.entries(MEDIA_ALLOWED_TYPES).map(([k, sp]) => `<option value="${k}" ${mediaUiState.kind === k ? 'selected' : ''}>${esc(sp.label)}</option>`).join('')}
@@ -624,6 +648,7 @@ function teacherMedia() {
       ? `<div class="grid g3">
           ${filtered.map(r => {
             const url = ElectroMediaDB.getCachedUrl(r);
+            const senderName = resolveMediaSenderName(r);
             const thumb = r.kind === 'image' && url
               ? `<img src="${url}" alt="${esc(r.title || r.name)}" class="media-thumb" data-act="zoomimg:${esc(url)}:${esc(r.title || r.name)}">`
               : `<div class="media-icon-box">${esc(r.ext?.toUpperCase() || r.kind.toUpperCase())}</div>`;
@@ -631,6 +656,7 @@ function teacherMedia() {
               ${thumb}
               <div class="spread" style="margin-top:10px;gap:6px;"><span class="tag">${esc(r.kind)}</span><span class="tag ${r.published === false ? 'lock' : 'ok'}">${r.published === false ? 'Borrador' : 'Publicado'}</span><small class="muted">${formatFileSize(r.size)}</small></div>
               <h3 style="margin-top:6px;word-break:break-word;">${esc(r.title || r.name)}</h3>
+              ${senderName ? `<div style="margin:4px 0;"><span class="tag" style="border-color:rgba(81,216,237,.45);color:var(--cyan);">Enviado por: ${esc(senderName)}</span></div>` : ''}
               ${r.title && r.title !== r.name ? `<small class="muted" style="display:block;">Archivo: ${esc(r.name)}</small>` : ''}
               ${r.desc ? `<p style="margin:4px 0 6px;font-size:13px;">${esc(r.desc)}</p>` : ''}
               <small class="muted">${esc(r.course === 'all' ? 'Todos los cursos' : (COURSES[r.course]?.short || r.course))}${r.topic ? ' · ' + esc(r.topic) : ''}${r.allowDownload === false ? ' · Solo lectura' : ''}</small>

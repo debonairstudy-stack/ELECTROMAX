@@ -102,7 +102,11 @@ module.exports = async function handler(req, res) {
       const mimeType = String(body?.mimeType || meta.mime || 'application/octet-stream');
       const sizeBytes = Number(body?.sizeBytes) || Number(meta.size) || 0;
       const dataBase64 = typeof body?.dataBase64 === 'string' ? body.dataBase64 : null;
-      const metaJson = JSON.stringify({ ...meta, uploadedBy: meta.uploadedBy || session.username });
+      const metaJson = JSON.stringify({
+        ...meta,
+        uploadedBy: meta.uploadedBy || session.username,
+        uploadedByName: meta.uploadedByName || session.name || session.username
+      });
 
       if (dataBase64 !== null) {
         await sql`

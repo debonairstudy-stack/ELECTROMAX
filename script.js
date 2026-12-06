@@ -3887,9 +3887,10 @@ async function handle(act){
       const u=ElectroMediaDB.getCachedUrl(rec);
       const canDl=isTeacherSession()||rec.allowDownload!==false;
       let body='';
+      const senderName=(typeof resolveMediaSenderName==='function'?resolveMediaSenderName(rec):(rec.uploadedByName||rec.uploadedBy||''))||'';
       const metaHeader=`<div class="subpanel" style="padding:10px 12px;margin-bottom:10px;">
         <div class="spread" style="flex-wrap:wrap;gap:6px;">
-          <div><strong>${esc(rec.title||rec.name)}</strong>${rec.desc?`<br><small class="muted">${esc(rec.desc)}</small>`:''}</div>
+          <div><strong>${esc(rec.title||rec.name)}</strong>${senderName?`<br><small style="color:var(--cyan);font-weight:700;">Enviado por: ${esc(senderName)}</small>`:''}${rec.desc?`<br><small class="muted">${esc(rec.desc)}</small>`:''}</div>
           <span class="tag">${esc((rec.ext||rec.kind||'').toUpperCase())} · ${formatFileSize(rec.size)}</span>
         </div>
       </div>`;
@@ -6756,8 +6757,10 @@ document.addEventListener('submit',async e=>{
       await ElectroMediaDB.put({
         id:medId,name:file.name,title:`Producción · ${title}`,
         kind:chk.kind,ext:chk.ext,mime:chk.mime||file.type,
-        size:file.size,course:curCourse,topic:'Producciones estudiantiles',
-        activityId:actObj?.id||'',blob:file,dataUrl:'',allowDownload:true,
+        size:file.size,course:curCourse,parallel:curParallel,topic:'Producciones estudiantiles',
+        activityId:actObj?.id||'',ownerProfileId:ownerPid,
+        uploadedBy:currentSession?.username||'',uploadedByName:getUserFullNameByProfileId(ownerPid),
+        blob:file,dataUrl:'',allowDownload:true,
         createdAt:new Date().toISOString()
       });
       uploadedMeta.push({mediaId:medId,name:file.name,kind:chk.kind,size:file.size,mime:chk.mime||file.type});
