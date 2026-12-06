@@ -1,4 +1,4 @@
-const { getSql, ensureSchema, hasConfiguredUsers } = require('./_db');
+const { getDatabaseUrl, getSql, ensureSchema, hasConfiguredUsers } = require('./_db');
 
 module.exports = async function handler(req, res) {
   res.setHeader('Content-Type', 'application/json; charset=utf-8');
@@ -14,6 +14,13 @@ module.exports = async function handler(req, res) {
     res.statusCode = 200;
     res.end(JSON.stringify({ ok: false, configured: false, mode: 'local-fallback' }));
     return;
+  }
+
+  let safeHost = null;
+  try {
+    safeHost = new URL(getDatabaseUrl()).hostname;
+  } catch {
+    safeHost = 'invalid-url';
   }
 
   try {
@@ -36,7 +43,9 @@ module.exports = async function handler(req, res) {
     res.end(JSON.stringify({
       ok: false,
       configured: true,
-      error: err?.message || 'Error al conectar con Neon'
+      host: safeHost,
+      error: err?.message || 'Error al conectar con Neon',
+      cause: err?.cause?.code || err?.cause?.message || null
     }));
   }
 };
