@@ -976,6 +976,20 @@ function formatScheduleSpan(s){
 const isActivityAccessible=()=>true;
 
 // Solicitudes configurables de entrega («Mi producción») independientes del acceso al contenido
+function syncSubmissionRequestsWithSchedule(actId,c,pKey,sched){
+  const gKey=c+'-'+pKey;
+  const list=db.submissionsByCourse?.[gKey]?.[actId];
+  if(!Array.isArray(list)||!list.length)return;
+  list.forEach((req,idx)=>{
+    if(!req)return;
+    if(idx===0||req.id==='sub_'+actId+'_1'){
+      req.enabled=Boolean(sched.enabled);
+      req.startDate=sched.startDate||'';
+      req.endDate=sched.endDate||'';
+    }
+  });
+}
+
 function getActivitySubmissions(actRef,c=getActiveCourse(),p=getActiveParallel()){
   const g=c+'-'+p;
   const actObj=resolveActivityByRef(actRef,c);
@@ -3355,6 +3369,7 @@ async function handle(act){
       const sched=getActivitySchedule(actObj.id,c,pKey);
       sched.enabled=!sched.enabled;
       db.schedulesByCourse[gKey][actObj.id]=sched;
+      syncSubmissionRequestsWithSchedule(actObj.id,c,pKey,sched);
       save();
       toast(`Entrega de "${actObj.t}" ${sched.enabled?'habilitada':'deshabilitada'} en ${COURSES[c].short} “${pKey}”.`);
       render();
@@ -3375,6 +3390,7 @@ async function handle(act){
       sched.startDate=sd;
       sched.endDate=ed;
       db.schedulesByCourse[gKey][actObj.id]=sched;
+      syncSubmissionRequestsWithSchedule(actObj.id,c,pKey,sched);
       save();
       toast(`Fechas guardadas para "${actObj.t}".`);
       render();
@@ -3389,6 +3405,7 @@ async function handle(act){
       sched.startDate='';
       sched.endDate='';
       db.schedulesByCourse[gKey][actObj.id]=sched;
+      syncSubmissionRequestsWithSchedule(actObj.id,c,pKey,sched);
       save();
       toast(`Fechas eliminadas de "${actObj.t}".`);
       render();
@@ -3397,7 +3414,7 @@ async function handle(act){
     case 'enableallacts':{
       if(!isTeacherSession())break;
       const c=getActiveCourse(), pKey=getActiveParallel(), gKey=c+'-'+pKey;
-      getCourseActivities(c,false).forEach(a=>{const s=getActivitySchedule(a.id,c,pKey);s.enabled=true;db.schedulesByCourse[gKey][a.id]=s;});
+      getCourseActivities(c,false).forEach(a=>{const s=getActivitySchedule(a.id,c,pKey);s.enabled=true;db.schedulesByCourse[gKey][a.id]=s;syncSubmissionRequestsWithSchedule(a.id,c,pKey,s);});
       save();
       toast('Todas las actividades habilitadas en '+COURSES[c].short+' “'+pKey+'”.');
       render();
@@ -3406,7 +3423,7 @@ async function handle(act){
     case 'disableallacts':{
       if(!isTeacherSession())break;
       const c=getActiveCourse(), pKey=getActiveParallel(), gKey=c+'-'+pKey;
-      getCourseActivities(c,false).forEach(a=>{const s=getActivitySchedule(a.id,c,pKey);s.enabled=false;db.schedulesByCourse[gKey][a.id]=s;});
+      getCourseActivities(c,false).forEach(a=>{const s=getActivitySchedule(a.id,c,pKey);s.enabled=false;db.schedulesByCourse[gKey][a.id]=s;syncSubmissionRequestsWithSchedule(a.id,c,pKey,s);});
       save();
       toast('Actividades deshabilitadas en '+COURSES[c].short+' “'+pKey+'”.');
       render();
@@ -3415,7 +3432,7 @@ async function handle(act){
     case 'clearalldates':{
       if(!isTeacherSession())break;
       const c=getActiveCourse(), pKey=getActiveParallel(), gKey=c+'-'+pKey;
-      getCourseActivities(c,false).forEach(a=>{const s=getActivitySchedule(a.id,c,pKey);s.startDate='';s.endDate='';db.schedulesByCourse[gKey][a.id]=s;});
+      getCourseActivities(c,false).forEach(a=>{const s=getActivitySchedule(a.id,c,pKey);s.startDate='';s.endDate='';db.schedulesByCourse[gKey][a.id]=s;syncSubmissionRequestsWithSchedule(a.id,c,pKey,s);});
       save();
       toast('Fechas de programación limpiadas para '+COURSES[c].short+' “'+pKey+'”.');
       render();
