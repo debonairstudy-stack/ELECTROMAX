@@ -14,15 +14,16 @@
   let neonConfigured = false;
   let isPulling = false;
 
-  function setStatusBadge(isOnline, label) {
+  function setStatusBadge(isOnline, label, detail = '') {
     const el = document.getElementById('connectionStatus');
     if (!el) return;
     const dotColor = isOnline ? '#36d399' : '#f8c94c';
     el.innerHTML = `<i class="dot" style="background:${dotColor};box-shadow:0 0 8px ${dotColor};"></i> ${label}`;
+    if (detail) el.title = detail;
   }
 
   if (!isHttp || typeof window.fetch !== 'function') {
-    setStatusBadge(false, 'Modo local · v2.1');
+    setStatusBadge(false, 'Modo local · v2.1', 'Abierto como archivo local (file://). Debes abrirlo desde el servidor web (HTTPS o localhost).');
     return;
   }
 
@@ -246,7 +247,13 @@
       if (healthRes.status === 404 || healthRes.status === 503) {
         remoteEnabled = false;
         neonConfigured = false;
-        setStatusBadge(false, 'Modo local · v2.1');
+        setStatusBadge(
+          false,
+          'Modo local · v2.1',
+          healthRes.status === 404
+            ? 'Este hosting no ejecuta el servidor Node/API (/api/health -> 404). Usa Render, Railway o Vercel en lugar de GitHub Pages.'
+            : 'Falta configurar DATABASE_URL en las variables de entorno del servidor.'
+        );
         return;
       }
 
@@ -254,7 +261,7 @@
       if (!health || !health.configured) {
         remoteEnabled = false;
         neonConfigured = false;
-        setStatusBadge(false, 'Modo local · v2.1');
+        setStatusBadge(false, 'Modo local · v2.1', 'Falta configurar DATABASE_URL en .env o en el hosting.');
         return;
       }
 
