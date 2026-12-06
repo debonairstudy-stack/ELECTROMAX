@@ -3883,10 +3883,23 @@ async function handle(act){
     }
     case 'mediapreview':{
       const rec=await ElectroMediaDB.get(v);
-      if(!rec){toast('Archivo no encontrado en IndexedDB.');break;}
+      if(!rec){toast('Archivo no encontrado.');break;}
       const u=ElectroMediaDB.getCachedUrl(rec);
       const canDl=isTeacherSession()||rec.allowDownload!==false;
       let body='';
+      const linkedPf=Array.isArray(db?.productionFiles)?db.productionFiles.find(f=>f&&f.mediaId===rec.id):null;
+      const linkedProd=(linkedPf&&typeof getProductionById==='function')?getProductionById(linkedPf.productionId):null;
+
+      if(linkedProd&&isTeacherSession()){
+        const pFiles=typeof getProductionFiles==='function'?getProductionFiles(linkedProd.id):[];
+        for(const pf of pFiles){
+          if(pf?.mediaId&&pf.mediaId!==rec.id){
+            await ElectroMediaDB.get(pf.mediaId);
+          }
+        }
+        if(typeof refreshMediaList==='function')await refreshMediaList(false);
+      }
+
       const senderName=(typeof resolveMediaSenderName==='function'?resolveMediaSenderName(rec):(rec.uploadedByName||rec.uploadedBy||''))||'';
       const metaHeader=`<div class="subpanel" style="padding:10px 12px;margin-bottom:10px;">
         <div class="spread" style="flex-wrap:wrap;gap:6px;">
@@ -3918,7 +3931,46 @@ async function handle(act){
       }else{
         body=`<div class="note">El formato <strong>${esc((rec.ext||rec.kind||'').toUpperCase())}</strong> no se renderiza de forma nativa en el navegador.${canDl?' Usa el botón Descargar para abrirlo en Word, Excel, PowerPoint o su lector correspondiente.':' Consulta este recurso siguiendo las indicaciones del docente.'}</div>`;
       }
-      openModal(rec.title||rec.name,`${metaHeader}${body}<div class="actions" style="margin-top:12px;">${rec.kind==='image'&&u?btn('Pantalla completa',`zoomimg:${esc(u)}:${esc(rec.title||rec.name)}`,'secondary'):''}${canDl?btn('Descargar archivo','mediadownload:'+rec.id,'primary'):''}${btn('Cerrar','closemodal','secondary')}</div>`);
+
+      let prodDocSection='';
+      if(linkedProd&&isTeacherSession()){
+        const members=typeof getProductionMembers==='function'?getProductionMembers(linkedProd.id):[];
+        const stMeta=(typeof PRODUCTION_STATUS_META!=='undefined'&&PRODUCTION_STATUS_META[normalizeProductionStatus(linkedProd.status)])||{label:linkedProd.status||'Entregado',cls:'now'};
+        const ownerName=members.find(m=>m.studentProfileId===linkedProd.ownerProfileId)?.fullName||getUserFullNameByProfileId(linkedProd.ownerProfileId)||senderName||'Estudiante';
+        const actList=getCourseActivities(linkedProd.course||'6to',true);
+        const foundIdx=linkedProd.activityId?actList.findIndex(x=>x.id===linkedProd.activityId):-1;
+        const displayIdx=foundIdx>=0?foundIdx:Math.max(0,Number(linkedProd.activity)||0);
+        const actTitle=actList[displayIdx]?.t||`Actividad ${displayIdx+1}`;
+        const evidencesHtml=typeof renderEvidencesPreviewHTML==='function'?renderEvidencesPreviewHTML(linkedProd):'';
+        prodDocSection=`<div class="card" style="margin-top:14px;padding:14px;background:var(--panel2);box-shadow:none;">
+          <div class="spread" style="flex-wrap:wrap;gap:6px;margin-bottom:8px;">
+            <span class="tag">${esc(COURSES[linkedProd.course||'6to']?.short||'6°')} “${esc(linkedProd.parallel||'A')}” · Act. ${String(displayIdx+1).padStart(2,'0')}</span>
+            <span class="tag ${stMeta.cls}">${esc(stMeta.label)}</span>
+            <span class="tag">${linkedProd.modality==='grupal'?`Grupal (${members.length})`:'Individual'}</span>
+          </div>
+          <h3 style="margin:4px 0;">${esc(linkedProd.title)}</h3>
+          <small class="muted">${esc(actTitle)}</small>
+          ${linkedProd.desc?`<p class="wraptext" style="margin:8px 0;">${esc(linkedProd.desc)}</p>`:''}
+          <div style="font-size:13px;margin-bottom:10px;">
+            <strong>Responsable:</strong> ${esc(ownerName)}<br>
+            <strong>Integrantes (${members.length}):</strong> ${members.map(m=>esc(m.fullName)).join(', ')||esc(linkedProd.extraAuthorsText||'Sin especificar')}
+          </div>
+          <details open style="margin-top:6px;">
+            <summary style="cursor:pointer;font-weight:700;font-size:13px;color:var(--cyan);">Evidencias (${typeof countProductionAttachments==='function'?countProductionAttachments(linkedProd):0}) y documentación del estudiante</summary>
+            <div style="margin-top:8px;">
+              ${linkedProd.materials?`<p class="wraptext"><b>Materiales:</b> ${esc(linkedProd.materials)}</p>`:''}
+              ${linkedProd.schematic?`<p class="wraptext"><b>Esquema eléctrico:</b> ${esc(linkedProd.schematic)}</p>`:''}
+              ${linkedProd.process?`<p class="wraptext"><b>Procedimiento:</b> ${esc(linkedProd.process)}</p>`:''}
+              ${linkedProd.results?`<p class="wraptext"><b>Resultados:</b> ${esc(linkedProd.results)}</p>`:''}
+              ${linkedProd.conclusions?`<p class="wraptext"><b>Conclusiones:</b> ${esc(linkedProd.conclusions)}</p>`:''}
+              ${evidencesHtml}
+              <p class="wraptext" style="margin-top:10px;"><b>Observación docente:</b> ${esc(linkedProd.feedback||'Pendiente de revisión docente')}</p>
+            </div>
+          </details>
+        </div>`;
+      }
+
+      openModal(rec.title||rec.name,`${metaHeader}${body}${prodDocSection}<div class="actions" style="margin-top:12px;">${linkedProd&&isTeacherSession()?btn('Abrir revisión docente','openprod:'+linkedProd.id,'primary'):''}${rec.kind==='image'&&u?btn('Pantalla completa',`zoomimg:${esc(u)}:${esc(rec.title||rec.name)}`,'secondary'):''}${canDl?btn('Descargar archivo','mediadownload:'+rec.id,'secondary'):''}${btn('Cerrar','closemodal','secondary')}</div>`);
       break;
     }
     case 'mediadownload':{
